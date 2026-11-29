@@ -1,4 +1,5 @@
 """Grading a series with the Moving Epidemic Method: one fit per season from the seasons before it, then each week."""
+import hashlib
 import math
 
 from ..methods import MEM
@@ -28,25 +29,50 @@ def _graded_bounds(thresholds: tuple[float, ...]) -> tuple[float, ...]:
     return tuple(bounds)
 
 
+def _fitted(series: Series) -> list[float]:
+    unmodelled = [math.isnan(e) for e in series.exposure] or [False] * len(series.values)
+    censored = series.censored or [False] * len(series.values)
+    # MEM has no exposure model: a stand-in or a week without its denominator is simply missing.
+    return [math.nan if c or u else v for v, c, u in zip(series.values, censored, unmodelled)]
+
+
+def _seasons(series: Series, start_week: int) -> tuple[dict[int, list[float]], list[int]]:
+    """Each season's values by week slot, and the complete seasons, in order."""
+    by_season: dict[int, list[float]] = {}
+    for period, value in zip(series.periods, _fitted(series)):
+        if not math.isnan(value):
+            by_season.setdefault(season_of(period, start_week), [math.nan] * SLOTS)[_slot(period, start_week)] = value
+    complete = sorted(s for s, values in by_season.items() if sum(not math.isnan(v) for v in values) >= MIN_SEASON_WEEKS)
+    return by_season, complete
+
+
+def _history(by_season: dict[int, list[float]], complete: list[int], season: int, seasons: int) -> list[list[float]]:
+    # The complete seasons before `season`, at most `seasons` of them: what its thresholds are fitted from.
+    return [by_season[s] for s in complete if s < season][-seasons:]
+
+
+def history_digest(series: Series, season: int, *, start_week: int, seasons: int) -> str:
+    """A fingerprint of the history `season`'s thresholds come from: a revision to it changes the fit, which the season
+    must keep, so an incremental run checks it before extending the season."""
+    by_season, complete = _seasons(series, start_week)
+    text = repr([[None if math.isnan(v) else round(v, 9) for v in values]
+                 for values in _history(by_season, complete, season, seasons)])
+    return hashlib.sha1(text.encode()).hexdigest()[:12]
+
+
 def assess_mem_series(series: Series, weeks: list[str], backend: MemBackend, *, start_week: int, seasons: int,
                       min_seasons: int, state: SeasonState) -> SeriesResult:
     """Grade `weeks` of one series, each by the thresholds MEM sets for its season from the seasons before it."""
     unmodelled = [math.isnan(e) for e in series.exposure] or [False] * len(series.values)
-    censored = series.censored or [False] * len(series.values)
-    # MEM has no exposure model: a stand-in or a week without its denominator is simply missing.
-    fitted = [math.nan if c or u else v for v, c, u in zip(series.values, censored, unmodelled)]
-    by_season: dict[int, list[float]] = {}
-    for period, value in zip(series.periods, fitted):
-        if not math.isnan(value):
-            by_season.setdefault(season_of(period, start_week), [math.nan] * SLOTS)[_slot(period, start_week)] = value
-    complete = sorted(s for s, values in by_season.items() if sum(not math.isnan(v) for v in values) >= MIN_SEASON_WEEKS)
+    fitted = _fitted(series)
+    by_season, complete = _seasons(series, start_week)
     index = {p: i for i, p in enumerate(series.periods)}
     fits: dict[int, tuple[MemFit | None, int]] = {}
     rows, bounds, graded, fitted_weeks = [], [], 0, 0
     for week in weeks:
         season = season_of(week, start_week)
         if season not in fits:
-            history = [by_season[s] for s in complete if s < season][-seasons:]
+            history = _history(by_season, complete, season, seasons)
             try:
                 fits[season] = (backend.fit_season(history) if history else None, len(history))
             except FitError:

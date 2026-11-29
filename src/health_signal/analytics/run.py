@@ -15,9 +15,10 @@ from ..profile import Profile
 from .aedseo_r import RAedseo
 from .backend import Backend
 from .engine import SeriesResult, assess_series
-from .mem_engine import assess_mem_series
+from .mem_engine import assess_mem_series, history_digest
 from .mem_r import RMem
 from .phase import pathogen_phases, stream_rows
+from .rules import season_of
 from .series import Series, assessed_series
 from .store import FeedStore, lock_assessments, write_validated
 
@@ -143,6 +144,14 @@ def _mem_part(config, version, chosen, stores, profiles):
     # MEM has no exposure model, but the profile's rules still decide what it sees as missing: a stand-in value, or a
     # week without its denominator, is a gap to it.
     feed_settings = {feed: settings + _modelling_rules(method, profiles[feed]) for feed in stores}
+    # Each series' latest season keeps the thresholds its history gave it: a revision to that history between runs
+    # would fit the new weeks differently, so the history is fingerprinted and checked before extending the season.
+    for s in chosen:
+        season = season_of(s.periods[-1], mem.season_start_week)
+        digest = history_digest(s, season, start_week=mem.season_start_week, seasons=mem.seasons)
+        feed_settings[s.feed].append((method, "season_history", f"{_label(s)} {season} {digest}"))
+    for feed, store in stores.items():
+        store.check_season_history([value for m, setting, value in feed_settings[feed] if setting == "season_history"])
     options = dict(start_week=mem.season_start_week, seasons=mem.seasons, min_seasons=config.analytics.min_seasons)
     jobs = []
     for s in chosen:
