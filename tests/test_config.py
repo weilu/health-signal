@@ -87,6 +87,9 @@ _PANEL = {"id": "p", "series_by": "survtype",
           "query": {"feed": "clinical", "indicator": "positivity", "dimensions": {"pathogen": "Influenza"}}}
 _FEEDS = DataConfig(feeds=[{"id": "clinical", "profile": "erviss", "dir": "d/c"},
                            {"id": "wastewater", "profile": "phes_odm", "dir": "d/w"}])
+# The same feeds graded: their panels' series get the methods' grades.
+_GRADED = DataConfig(feeds=[{"id": "clinical", "profile": "erviss", "dir": "d/c", "assessments": "d/a"},
+                            {"id": "wastewater", "profile": "phes_odm", "dir": "d/w", "assessments": "d/b"}])
 
 
 def _with_panel(panel, data=_FEEDS):
@@ -516,7 +519,7 @@ def _two_panel_config(analytics=None):
     ili = {"feed": "clinical", "indicator": "ILIconsultationrate",
            "dimensions": {"survtype": "primary care syndromic", "age": "total"}}
     pos = {"feed": "clinical", "indicator": "positivity", "dimensions": {"pathogen": "Influenza"}}
-    return Config(schema_version="1", site=SiteConfig(title="T"), data=_FEEDS, analytics=analytics or {}, targets=[
+    return Config(schema_version="1", site=SiteConfig(title="T"), data=_GRADED, analytics=analytics or {}, targets=[
         Target(id="Influenza", pages=[Page(id="c", panels=[Panel(id="ili", query=ili),
                                                            Panel(id="split", query=pos, series_by="survtype")])])])
 
@@ -549,7 +552,7 @@ def test_the_browser_gets_the_graded_methods_and_which_grade_each_panel():
 def test_mem_doesnt_grade_a_series_only_a_wave_pathogens_tab_shows():
     ili = {"feed": "clinical", "indicator": "ILIconsultationrate",
            "dimensions": {"survtype": "primary care syndromic", "age": "total"}}
-    c = Config(schema_version="1", site=SiteConfig(title="T"), data=_FEEDS, analytics={"methods": ["aedseo", "mem"]},
+    c = Config(schema_version="1", site=SiteConfig(title="T"), data=_GRADED, analytics={"methods": ["aedseo", "mem"]},
                targets=[Target(id="SARS-CoV-2", pages=[Page(id="c", panels=[Panel(id="ili", query=ili)])])]).client_config()
     assert c["targets"][0]["pages"][0]["panels"][0]["methods"] == ["aedseo"]
 
@@ -563,7 +566,7 @@ def test_every_tab_showing_a_graded_series_shows_its_grade():
     targets = [Target(id="SARS-CoV-2", pages=[Page(id="c", panels=[Panel(id="ili", query=ili), Panel(id="adm", query=adm)])]),
                Target(id="Influenza", pages=[Page(id="c", panels=[Panel(id="ili", query=ili)])])]
     for analytics in ({"methods": ["aedseo", "mem"], "mem": {"panels": ["Influenza/c/ili"]}}, {"methods": ["aedseo", "mem"]}):
-        c = Config(schema_version="1", site=SiteConfig(title="T"), data=_FEEDS, analytics=analytics, targets=targets).client_config()
+        c = Config(schema_version="1", site=SiteConfig(title="T"), data=_GRADED, analytics=analytics, targets=targets).client_config()
         covid = {p["id"]: p["methods"] for p in c["targets"][0]["pages"][0]["panels"]}
         assert covid == {"ili": ["aedseo", "mem"], "adm": ["aedseo"]}
 
@@ -578,6 +581,37 @@ def test_a_phase_panel_is_graded_by_the_methods_that_phase_its_pathogen():
     assert _panel(with_overview([_STREAMS]).client_config(), "phase")["methods"] == ["aedseo"]
     # Whether the pathogen has seasons or waves, for the tile to name before there's any phase to read it from.
     assert _panel(both, "phase")["pattern"] == "season"
+
+
+def test_a_chart_on_a_feed_without_assessments_is_graded_by_no_method():
+    # Nothing grades its series, so the summary lists it as not graded, from its data, rather than look for grades.
+    ili = {"feed": "clinical", "indicator": "ILIconsultationrate", "dimensions": {"survtype": "primary care syndromic", "age": "total"}}
+    c = Config(schema_version="1", site=SiteConfig(title="T"), data=_FEEDS, analytics={"methods": ["aedseo", "mem"]},
+               targets=[Target(id="Influenza", pages=[Page(id="c", panels=[Panel(id="ili", query=ili)])])]).client_config()
+    assert _panel(c, "ili")["methods"] == []
+
+
+def test_key_signals_follow_the_served_phases_when_another_producer_writes_them():
+    # Without phase_streams to say which methods phase a pathogen, the served tables decide, so the panel isn't hidden.
+    cfg = _analytics_cfg({"methods": ["aedseo", "mem"]})
+    cfg = cfg.model_copy(update={"targets": [Target(id="Influenza", pages=[
+        *cfg.targets[0].pages, Page(id="overview", panels=[Panel(id="phase", type="phase")])])]})
+    assert _panel(cfg.client_config(), "phase")["methods"] is None
+
+
+def test_a_stream_may_be_any_panel_showing_a_series_the_method_grades():
+    # Grading is per series: an allowlist naming one panel grades the series every panel of it shows.
+    ili = {"feed": "clinical", "indicator": "ILIconsultationrate", "dimensions": {"survtype": "primary care sentinel", "age": "total"}}
+    sari = {"feed": "clinical", "indicator": "SARIrate", "dimensions": {"survtype": "SARI syndromic", "age": "total"}}
+    Config(schema_version="1", site=SiteConfig(title="T"),
+           data=DataConfig(feeds=[{"id": "clinical", "profile": "erviss", "dir": "d/c", "assessments": "d/a"}],
+                           phases="p.csv", phase_streams="s.csv"),
+           targets=[{"id": "Influenza", "pages": [
+               {"id": "clinical", "panels": [{"id": "ili", "query": ili}, {"id": "sari", "query": sari}]},
+               {"id": "overview", "panels": [{"id": "ili_again", "query": ili}]}]}],
+           analytics={"methods": ["aedseo", "mem"], "mem": {"panels": ["Influenza/clinical/ili", "Influenza/clinical/sari"]},
+                      "phase_streams": [{**_STREAMS, "method": "mem", "streams": {"cases": "overview/ili_again",
+                                                                                 "admissions": "clinical/sari"}}]})
 
 
 def _panel(client, panel_id):
