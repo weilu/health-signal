@@ -18,11 +18,11 @@ import { ResourceBoundary } from '../ResourceBoundary.jsx'
 const textOf = (children) => Children.toArray(children)
   .map((c) => (typeof c === 'string' ? c : isValidElement(c) ? textOf(c.props.children) : '')).join('')
 
-// A value as the served grades were made with it. Where the settings now say another (`<used>|<configured>`, until
+// A value as the served grades were made with it. Where the settings now say another (`<used>¦<configured>`, until
 // the dashboard is regraded), a warning says so on hover.
 function Setting({ value }) {
   const { t } = useTranslation()
-  const [used, configured] = value.split('|')
+  const [used, configured] = value.split('¦')
   // A label (a level, a feed) sits mid-sentence, so it loses its capital unless that starts an acronym. A feed or
   // quality the deployment gives no label is named by its id, as elsewhere on the dashboard.
   const text = (v) => v.split(', ').map((part) => (part.startsWith('t:')

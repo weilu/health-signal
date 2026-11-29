@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { fetchMethodology } from '../api.js'
@@ -86,7 +86,7 @@ it('names a feed or quality the deployment gives no label by its id', async () =
 })
 
 it('flags a value the grades were made with when the settings now say another', async () => {
-  renderPage('At least `hs:2|3` seasons, dropping to `hs:t:level.low|t:level.medium`, over `hs:4` weeks.\n')
+  renderPage('At least `hs:2¦3` seasons, dropping to `hs:t:level.low¦t:level.medium`, over `hs:4` weeks.\n')
   expect(await screen.findByText('2')).toBeTruthy()
   expect(screen.getByRole('img', { name: /made with 2\b.*now say 3\b/ })).toBeTruthy()
   expect(screen.getByRole('img', { name: /made with low\b.*now say medium\b/ })).toBeTruthy()
@@ -103,4 +103,11 @@ it('gives headings with the same text anchors of their own', async () => {
   })
   expect(hrefs).toEqual(['/methodology#notes', '/methodology#notes-1', '/methodology#σημειώσεις'])
   expect([...document.querySelectorAll('h2')].map((h) => h.id)).toEqual(['notes', 'notes-1', 'σημειώσεις'])
+})
+
+it('keeps a changed setting in a table cell, with its warning', async () => {
+  renderPage('| setting | value |\n|---|---|\n| seasons | `hs:2¦3` |\n')
+  const cell = (await screen.findByText('2')).closest('td')
+  expect(cell.parentElement.children).toHaveLength(2)
+  expect(within(cell).getByRole('img', { name: /made with 2\b.*now say 3\b/ })).toBeTruthy()
 })
