@@ -310,6 +310,6 @@
     },
     "none": "none",
     "settingChanged": "The grades shown were made with {{used}}. The settings now say {{configured}}, which applies once the dashboard is regraded.",
-    "selectedMethod": "This part describes {{method}}, the method selected in the header."
+    "selectedMethod": "This section describes {{method}}, the method selected in the header."
   }
 }
