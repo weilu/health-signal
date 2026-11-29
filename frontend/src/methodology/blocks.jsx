@@ -8,7 +8,7 @@ import { ToneDot } from '../charts/TrendMark.jsx'
 import { configLabel, inSentence, panelLabel } from '../labels.js'
 
 // Shaded with an amber edge, so a reader tells what the dashboard's settings say from the team's own reasoning.
-export function GeneratedBox({ caption, children }) {
+function GeneratedBox({ caption, children }) {
   return (
     <Box sx={(theme) => ({ my: 2, px: 2, py: 1.5, borderLeft: 3, borderColor: 'warning.main', borderRadius: 0.5,
                            bgcolor: alpha(theme.palette.warning.main, 0.08) })}>
@@ -28,9 +28,8 @@ function Grid({ head, children }) {
 }
 
 const target = (config, id) => config.targets.find((t) => t.id === id)
-const label = (t, group, id) => t(`${group}.${id}`, { defaultValue: id })
 
-function Streams({ rows, config, t }) {
+function Streams({ data: rows, config, t }) {
   const roles = config.methods.aedseo.stream_roles
   const options = config.filters.location?.options ?? []
   const where = (value) => configLabel(t, options.find((o) => o.value === value)?.label_key, value)
@@ -59,17 +58,17 @@ function Streams({ rows, config, t }) {
   )
 }
 
-function IndicatorModels({ rules, t, lang }) {
+function IndicatorModels({ data: rules, t, lang }) {
   const per = (n) => new Intl.NumberFormat(lang).format(n)
   const describe = (r) => {
     if (r.kind === 'count') {
-      return [t('methodology.models.count', { units: r.units.map((u) => label(t, 'unit', u)).join(', ') }),
+      return [t('methodology.models.count', { units: r.units.map((u) => configLabel(t, `unit.${u}`, u)).join(', ') }),
               t('methodology.models.asCounts')]
     }
     if (r.kind === 'rate') {
-      const name = label(t, 'indicators', r.indicator)
-      return [r.unit ? `${name} (${label(t, 'unit', r.unit)})` : name,
-              t('methodology.models.asRate', { denominator: inSentence(label(t, 'indicators', r.denominator)), per: per(r.per) })]
+      const name = configLabel(t, `indicators.${r.indicator}`, r.indicator)
+      return [r.unit ? `${name} (${configLabel(t, `unit.${r.unit}`, r.unit)})` : name,
+              t('methodology.models.asRate', { denominator: inSentence(configLabel(t, `indicators.${r.denominator}`, r.denominator)), per: per(r.per) })]
     }
     return [t('methodology.models.other'), t('methodology.models.constant')]
   }
@@ -83,7 +82,7 @@ function IndicatorModels({ rules, t, lang }) {
   )
 }
 
-function PhasePatterns({ rows, config, t }) {
+function PhasePatterns({ data: rows, config, t }) {
   return (
     <Grid head={[t('methodology.columns.pathogen'), t('methodology.columns.gradedAs')]}>
       {rows.map((r) => (
@@ -96,7 +95,7 @@ function PhasePatterns({ rows, config, t }) {
   )
 }
 
-function Levels({ method, config, t }) {
+function Levels({ data: { method }, config, t }) {
   const levels = config.methods[method].levels
   return (
     <Grid head={[t('methodology.columns.level'), t('methodology.columns.colour')]}>
@@ -115,16 +114,17 @@ function Levels({ method, config, t }) {
   )
 }
 
+// Each block's data, as the server sends it, by the name its fenced marker carries.
+const BLOCKS = { streams: Streams, indicator_models: IndicatorModels, phase_patterns: PhasePatterns, levels: Levels }
+
 export function Block({ name, blocks }) {
   const { t, i18n } = useTranslation()
   const config = useQuery({ queryKey: ['config'], queryFn: fetchConfig }).data
   const data = blocks?.[name]
-  let body = null
-  if (config && data) {
-    body = name === 'streams' ? <Streams rows={data} config={config} t={t} />
-      : name === 'indicator_models' ? <IndicatorModels rules={data} t={t} lang={i18n.language} />
-        : name === 'phase_patterns' ? <PhasePatterns rows={data} config={config} t={t} />
-            : name === 'levels' ? <Levels method={data.method} config={config} t={t} /> : null
-  }
-  return <GeneratedBox caption={t(`methodology.caption.${name}`, { defaultValue: name })}>{body}</GeneratedBox>
+  const Body = config && data ? BLOCKS[name] : null
+  return (
+    <GeneratedBox caption={t(`methodology.caption.${name}`, { defaultValue: name })}>
+      {Body && <Body data={data} config={config} t={t} lang={i18n.language} />}
+    </GeneratedBox>
+  )
 }
