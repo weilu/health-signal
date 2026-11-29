@@ -99,3 +99,15 @@ it('flags a value the grades were made with when the settings now say another', 
   expect(screen.getByRole('img', { name: /made with low\b.*now say medium\b/ })).toBeTruthy()
   expect(screen.getAllByRole('img')).toHaveLength(2)   // an unchanged setting carries no flag
 })
+
+it('gives headings with the same text anchors of their own', async () => {
+  renderPage('## Notes\n\nA.\n\n## Notes\n\nB.\n\n## Σημειώσεις\n\nΓ.\n')
+  const contents = await screen.findByRole('navigation', { name: 'Contents' })
+  const hrefs = await vi.waitFor(() => {
+    const links = [...contents.querySelectorAll('a')].map((a) => a.getAttribute('href'))
+    if (links.length < 3) throw new Error('contents not built yet')
+    return links
+  })
+  expect(hrefs).toEqual(['/methodology#notes', '/methodology#notes-1', '/methodology#σημειώσεις'])
+  expect([...document.querySelectorAll('h2')].map((h) => h.id)).toEqual(['notes', 'notes-1', 'σημειώσεις'])
+})

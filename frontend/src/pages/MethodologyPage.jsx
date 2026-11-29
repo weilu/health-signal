@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { Link as RouterLink, useLocation } from 'react-router-dom'
 import ReactMarkdown from 'react-markdown'
 import rehypeKatex from 'rehype-katex'
+import rehypeSlug from 'rehype-slug'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import { fetchMethodology } from '../api.js'
@@ -15,12 +16,8 @@ import { inSentence } from '../labels.js'
 import { Block } from '../methodology/blocks.jsx'
 import { ResourceBoundary } from '../ResourceBoundary.jsx'
 
-// Unicode-aware, so Greek headings get anchors too.
-export const slug = (text) => text.toLowerCase().trim().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '')
-
 const textOf = (children) => Children.toArray(children)
   .map((c) => (typeof c === 'string' ? c : isValidElement(c) ? textOf(c.props.children) : '')).join('')
-
 
 // A value as the served grades were made with it. Where the settings now say another (`<used>|<configured>`, until
 // the dashboard is regraded), a warning says so on hover.
@@ -49,8 +46,10 @@ function Setting({ value }) {
   )
 }
 
-function Heading({ as, children }) {
-  return <Typography variant={as === 'h2' ? 'h5' : 'h6'} component={as} id={slug(textOf(children))}
+// rehype-slug gives each heading its anchor: Unicode-aware, so Greek headings get one too, and a repeated heading
+// gets its own (notes, notes-1).
+function Heading({ as, id, children }) {
+  return <Typography variant={as === 'h2' ? 'h5' : 'h6'} component={as} id={id}
     sx={{ mt: 4, mb: 1, scrollMarginTop: 16 }}>{children}</Typography>
 }
 
@@ -63,8 +62,8 @@ function Article({ page, onHeadings }) {
       .map((el) => ({ level: el.tagName === 'H3' ? 3 : 2, text: el.textContent, id: el.id })))
   }, [page, onHeadings])
   const components = {
-    h2: ({ children }) => <Heading as="h2">{children}</Heading>,
-    h3: ({ children }) => <Heading as="h3">{children}</Heading>,
+    h2: ({ id, children }) => <Heading as="h2" id={id}>{children}</Heading>,
+    h3: ({ id, children }) => <Heading as="h3" id={id}>{children}</Heading>,
     // Settings arrive as inline code `hs:<value>`; anything else stays code.
     code: ({ className, children }) => {
       const text = textOf(children)
@@ -81,7 +80,7 @@ function Article({ page, onHeadings }) {
   return (
     <Box ref={article} sx={{ '& table': { borderCollapse: 'collapse', my: 2 }, '& th, & td': { textAlign: 'left', px: 1, py: 0.5,
                                                                                    borderBottom: 1, borderColor: 'divider' } }}>
-      <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]} components={components}>
+      <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeSlug, rehypeKatex]} components={components}>
         {page.markdown}
       </ReactMarkdown>
     </Box>
