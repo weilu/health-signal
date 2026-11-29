@@ -94,3 +94,11 @@ it('names a feed or quality the deployment gives no label by its id', async () =
   renderPage('Feeds: `hs:t:feeds.sewage`.\n')
   expect(await screen.findByText('sewage')).toBeTruthy()
 })
+
+it('flags a value the grades were made with when the settings now say another', async () => {
+  renderPage('At least `hs:2|3` seasons, dropping to `hs:t:level.low|t:level.medium`, over `hs:4` weeks.\n')
+  expect(await screen.findByText('2')).toBeTruthy()
+  expect(screen.getByRole('img', { name: /made with 2\b.*now say 3\b/ })).toBeTruthy()
+  expect(screen.getByRole('img', { name: /made with low\b.*now say medium\b/ })).toBeTruthy()
+  expect(screen.getAllByRole('img')).toHaveLength(2)   // an unchanged setting carries no flag
+})

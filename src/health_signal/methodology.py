@@ -141,7 +141,7 @@ def _in_maths(text: str, where: str, values: dict[str, str]) -> str:
             if "." in placeholder.group(2):
                 raise ValueError(f"{where}: unknown placeholder {match.group(0)}")
             return match.group(0)
-        return values[placeholder.group(2)].strip("`").removeprefix("hs:")
+        return values[placeholder.group(2)].strip("`").removeprefix("hs:").split("|")[0]
     filled = _PLACEHOLDER.sub(bare, text)
     if leftover := _DOTTED.search(filled):
         raise ValueError(f"{where}: malformed placeholder {leftover.group(0)}")
@@ -156,16 +156,33 @@ def _label(key: str) -> str:
     return f"`hs:t:{key}`"
 
 
+def _graded(configured, recorded: list[str] | None, show=str) -> str:
+    """A setting as the served grades were made with it. Where they used another value than the config now says, the
+    marker carries both, `hs:<used>|<configured>`, so the page shows the value behind the grades and flags the change."""
+    if not recorded or recorded == [str(configured)]:
+        return f"`hs:{show(configured)}`"
+    return f"`hs:{', '.join(show(v) for v in recorded)}|{show(configured)}`"
+
+
+def _end_week(start) -> int | str:
+    # A calendar year ends in week 52 or, in a long ISO year, 53.
+    return int(start) - 1 if int(start) > 1 else "52/53"
+
+
 def placeholder_values(config: Config) -> dict[str, str]:
     start = config.surveillance.year_start_week
     wave_end = config.analytics.aedseo.wave_end
+    used = _recorded(config, "aedseo")
+    level = lambda value: f"t:level.{value.replace(' ', '_')}"  # noqa: E731
+    starts = used.get("year_start_week")
     values = {
-        "surveillance.year_start_week": _value(start),
-        # A calendar year ends in week 52 or, in a long ISO year, 53.
-        "surveillance.year_end_week": _value(start - 1 if start > 1 else "52/53"),
-        "analytics.min_seasons": _value(config.analytics.min_seasons),
-        "analytics.aedseo.wave_end.steps_with_decrease": _value(wave_end.steps_with_decrease),
-        "analytics.aedseo.wave_end.burden_level_decrease": _label(f"level.{wave_end.burden_level_decrease.replace(' ', '_')}"),
+        "surveillance.year_start_week": _graded(start, starts),
+        "surveillance.year_end_week": _graded(_end_week(start), starts and [str(_end_week(w)) for w in starts]),
+        "analytics.min_seasons": _graded(config.analytics.min_seasons, used.get("min_seasons")),
+        "analytics.aedseo.wave_end.steps_with_decrease": _graded(wave_end.steps_with_decrease,
+                                                                 used.get("steps_with_decrease")),
+        "analytics.aedseo.wave_end.burden_level_decrease": _graded(wave_end.burden_level_decrease,
+                                                                   used.get("burden_level_decrease"), level),
         "phase.max_dip": _value(MAX_DIP),
         "phase.max_missing": _value(MAX_MISSING),
         "method.build": _value(", ".join(_builds(config)) or "—"),
@@ -177,6 +194,21 @@ def placeholder_values(config: Config) -> dict[str, str]:
     values["censored.qualities"] = ", ".join(_label(f"quality.{q}") for q in qualities) or _label("methodology.none")
     values["censored.feeds"] = ", ".join(_label(f"feeds.{f}") for f in censored) or _label("methodology.none")
     return values
+
+
+def _recorded(config: Config, method: str) -> dict[str, list[str]]:
+    """Each setting the method's served tables were graded with, as {setting: values}, one per distinct value across
+    the feeds, in feed order; empty before any assessment."""
+    recorded: dict[str, list[str]] = {}
+    for feed in config.data.feeds if config.data else []:
+        path = Path(feed.assessments) / "assessed_with.csv" if feed.assessments else None
+        if path is None or not path.is_file():
+            continue
+        rows = read_table(path, ["method", "setting", "value"])
+        for setting, value in rows.loc[rows["method"] == method, ["setting", "value"]].itertuples(index=False):
+            if str(value) not in recorded.setdefault(setting, []):
+                recorded[setting].append(str(value))
+    return recorded
 
 
 def _builds(config: Config) -> list[str]:

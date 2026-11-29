@@ -1,7 +1,7 @@
 import 'katex/dist/katex.min.css'
 import { Children, isValidElement, useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Box, Link, Paper, Typography } from '@mui/material'
+import { Box, Link, Paper, SvgIcon, Tooltip, Typography } from '@mui/material'
 import { alpha } from '@mui/material/styles'
 import { useTranslation } from 'react-i18next'
 import { Link as RouterLink, useLocation } from 'react-router-dom'
@@ -21,15 +21,29 @@ const textOf = (children) => Children.toArray(children)
   .map((c) => (typeof c === 'string' ? c : isValidElement(c) ? textOf(c.props.children) : '')).join('')
 
 
+// A value as the served grades were made with it. Where the settings now say another (`<used>|<configured>`, until
+// the dashboard is regraded), a warning says so on hover.
 function Setting({ value }) {
   const { t } = useTranslation()
-  // A label (a level, a feed) sits mid-sentence, so it loses its capital unless that starts an acronym.
-  // A feed or quality the deployment gives no label is named by its id, as elsewhere on the dashboard.
-  const text = value.startsWith('t:') ? inSentence(t(value.slice(2), { defaultValue: value.split('.').at(-1) })) : value
+  const [used, configured] = value.split('|')
+  // A label (a level, a feed) sits mid-sentence, so it loses its capital unless that starts an acronym. A feed or
+  // quality the deployment gives no label is named by its id, as elsewhere on the dashboard.
+  const text = (v) => v.split(', ').map((part) => (part.startsWith('t:')
+    ? inSentence(t(part.slice(2), { defaultValue: part.split('.').at(-1) })) : part)).join(', ')
+  const changed = configured !== undefined && t('methodology.settingChanged', { used: text(used), configured: text(configured) })
   return (
     <Box component="span" data-setting sx={(theme) => ({ px: 0.25, bgcolor: alpha(theme.palette.warning.main, 0.1),
                                                          borderBottom: '1px dotted', borderColor: 'warning.main' })}>
-      {text}
+      {text(used)}
+      {changed && (
+        <Tooltip title={changed}>
+          <Box component="span" tabIndex={0} sx={{ display: 'inline-flex', verticalAlign: 'text-top', ml: 0.25 }}>
+            <SvgIcon titleAccess={changed} sx={{ fontSize: '1em', color: 'warning.dark' }}>
+              <path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z" />
+            </SvgIcon>
+          </Box>
+        </Tooltip>
+      )}
     </Box>
   )
 }
