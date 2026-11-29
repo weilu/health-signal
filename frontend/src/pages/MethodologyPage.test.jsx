@@ -5,7 +5,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { fetchMethodology } from '../api.js'
 import { initI18n } from '../i18n.js'
-import { AppRoutes } from '../App.jsx'
 import MethodologyPage from './MethodologyPage.jsx'
 
 vi.mock('../api.js', async (original) => ({ ...(await original()), fetchMethodology: vi.fn() }))
@@ -64,15 +63,6 @@ function Where({ testId }) {
   const location = useLocation()
   return <output data-testid={testId}>{location.pathname + location.search + location.hash}</output>
 }
-
-it('sends the old configuration address to the methodology page', async () => {
-  initI18n({ defaultLocale: 'en', locales: ['en'] })
-  fetchMethodology.mockReturnValue(new Promise(() => {}))
-  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={['/config']}>
-    <AppRoutes view={{ targets: [] }} /><Where />
-  </MemoryRouter></QueryClientProvider>)
-  expect(await screen.findByText('/methodology')).toBeTruthy()
-})
 
 it("links a heading with inline markup to the heading's own anchor", async () => {
   renderPage('## Methods [source](https://example.org) *now*\n\nText.\n')

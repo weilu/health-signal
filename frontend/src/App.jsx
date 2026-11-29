@@ -34,7 +34,6 @@ export function AppRoutes({ view, location, range, latest }) {
         <Route key={page.path} path={page.path} element={<TargetPage key={page.path} target={target} page={page} location={location} range={range} latest={latest} />} />
       ))}
       <Route path="/methodology" element={<Suspense fallback={<CircularProgress aria-label={t('app.loading')} />}><MethodologyPage /></Suspense>} />
-      <Route path="/config" element={<Navigate to={withFilters('/methodology', search)} replace />} />
       <Route path="/" element={<Navigate to={withFilters(home, search)} replace />} />
       <Route path="*" element={<Alert severity="info">{t('app.notFound')}</Alert>} />
     </Routes>
