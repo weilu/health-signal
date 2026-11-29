@@ -183,6 +183,12 @@ for an offered language stops the app at startup. The Greece example's pages are
 
 ### Pages of the deployment's own
 
+A tab is usually a pathogen, keyed by its registry id (`SARS-CoV-2`, `Influenza`, `RSV`), so its phases and tiles
+share that key. A tab that isn't a pathogen shows only syndromic series, illness of any cause such as the ILI and SARI
+rates, under an id of the deployment's choosing (e.g. `syndromic`, labelled by `targets.syndromic`); or nothing yet,
+announcing a tab before its data (e.g. `AMR`). A chart of a pathogen's series under such a tab stops the app at
+startup.
+
 A page the library's panels can't express (a forecast, a bespoke analysis) can be written by the deployment as a web
 page of its own and shown in its tab, under the dashboard's header and tabs:
 
