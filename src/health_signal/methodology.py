@@ -103,7 +103,7 @@ def _sources(config: Config) -> dict:
 
 def _source_text(entry, language: str) -> str:
     # One text for every language, or one per language with English the fallback.
-    return entry if isinstance(entry, str) else entry.get(language, entry["en"])
+    return entry if isinstance(entry, str) else entry[language] if language in entry else entry["en"]
 
 
 def _cite(markdown: str, sources: dict, language: str) -> str:

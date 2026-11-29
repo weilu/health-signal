@@ -1,10 +1,11 @@
 import math
+import shutil
 
 import pytest
 
 from health_signal.analytics import assess
 from health_signal.analytics.backend import BackendError
-from health_signal.analytics.store import SettingsChanged, lock_assessments
+from health_signal.analytics.store import CHECKPOINT_DIR, SettingsChanged, lock_assessments
 from health_signal.assessments import AssessmentSource, PhaseSource, PhaseStreamSource
 from health_signal.config import Config, PhaseStreamsEntry
 from health_signal.profile import ERVISS
@@ -442,6 +443,44 @@ def test_full_for_one_method_runs_only_that_method(tmp_path):
                    if r.method == "aedseo")
     assert after == before
     assert recorded <= set((tmp_path / "a" / "assessed_with.csv").read_text().splitlines())
+
+
+def test_a_method_s_rebuild_starts_from_the_served_tables_not_an_interrupted_run(tmp_path):
+    # An interrupted full run's checkpoint holds only part of aedseo's series; a later MEM rebuild must keep the served,
+    # complete aedseo tables rather than publish that partial state.
+    cfg = _config(tmp_path, analytics={"methods": ["aedseo", "mem"]})
+    _long_feed(tmp_path)
+    assess(cfg, backend=_BOTH)
+    served = sorted((r.period, r.indicator, r.level) for r in AssessmentSource(tmp_path / "a", ERVISS).assessments()
+                    if r.method == "aedseo")
+    checkpoint = tmp_path / "a" / CHECKPOINT_DIR
+    shutil.copytree(tmp_path / "a", checkpoint, ignore=shutil.ignore_patterns(CHECKPOINT_DIR))
+    partial = checkpoint / "assessment.csv"
+    partial.write_text("".join(line for line in partial.read_text().splitlines(keepends=True) if "SARIrate" not in line))
+    assess(cfg, full=True, method="mem", backend=_BOTH)
+    assert sorted((r.period, r.indicator, r.level) for r in AssessmentSource(tmp_path / "a", ERVISS).assessments()
+                  if r.method == "aedseo") == served
+
+
+def _mem_feed(tmp_path, n, revised=None):
+    values = [5 + (i % 52) for i in range(n)]
+    if revised is not None:
+        values[revised] += 7
+    write_feed(tmp_path / "c", erviss_rows("Greece", "ILIconsultationrate", "per_100k", values)
+               + erviss_rows("Greece", "SARIrate", "per_100k", values, survtype="SARI syndromic"))
+
+
+def test_a_revised_past_season_stops_mem_rather_than_change_thresholds_mid_season(tmp_path):
+    # A season's thresholds stay fixed for it: new weeks fitted from revised history would mix two fits in one season.
+    cfg = _config(tmp_path, streams=False, analytics={"methods": ["mem"]})
+    _mem_feed(tmp_path, 200)
+    assess(cfg, backend={"mem": FakeMem})
+    _mem_feed(tmp_path, 201)   # a new week alone: carries on
+    assess(cfg, backend={"mem": FakeMem})
+    _mem_feed(tmp_path, 202, revised=60)   # and a week of an earlier season revised
+    with pytest.raises(SettingsChanged, match="season_history"):
+        assess(cfg, backend={"mem": FakeMem})
+    assert assess(cfg, full=True, method="mem", backend={"mem": FakeMem}).weeks > 0
 
 
 def _wave_only_series():

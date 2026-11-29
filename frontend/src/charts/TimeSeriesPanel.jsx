@@ -21,8 +21,9 @@ export function TimeSeriesPanel({ panel, target, location, range, latest }) {
   const palette = useChartPalette()
   const method = useMethod()
   const [asTable, setAsTable] = useState(false)
-  // Lines the reader turned on or off; until then, the config's first choice (all, or series_shown).
-  const [toggled, setToggled] = useState(null)
+  // The lines the reader turned on or off, by key; any other line, including one new to a wider range, starts as the
+  // config says (all shown, or series_shown).
+  const [choices, setChoices] = useState({})
   const params = panelParams(panel.query, location?.value, range)
   const query = useQuery({ queryKey: ['data', params], queryFn: () => fetchData(params) })
   // A location with several sites draws one line each, as if split by the site.
@@ -82,8 +83,9 @@ export function TimeSeriesPanel({ panel, target, location, range, latest }) {
           // A split chart keeps its toggles even with one line in range, so a line set off stays off; so do a
           // location's several sites.
           if (!splitBy) return <TimeSeriesChart periods={model.periods} series={series} unit={unit} scale={panel.y_scale} {...chartExtras} />
-          const hidden = toggled ?? new Set(panel.series_shown ? series.map((s) => s.key).filter((k) => !panel.series_shown.includes(k)) : [])
-          const toggle = (key) => setToggled(new Set(hidden.has(key) ? [...hidden].filter((k) => k !== key) : [...hidden, key]))
+          const startsHidden = (key) => !!panel.series_shown && !panel.series_shown.includes(key)
+          const hidden = new Set(series.map((s) => s.key).filter((key) => choices[key] ?? startsHidden(key)))
+          const toggle = (key) => setChoices({ ...choices, [key]: !hidden.has(key) })
           return (
             <>
               <SeriesToggles series={series} colours={palette} hidden={hidden} onToggle={toggle} />

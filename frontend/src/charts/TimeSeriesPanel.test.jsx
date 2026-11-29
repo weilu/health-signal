@@ -142,6 +142,24 @@ describe('TimeSeriesPanel lines a reader can turn on and off', () => {
     await vi.waitFor(() => expect([...charted.at(-1).hidden]).toEqual([]))
   })
 
+  it("keeps the configured default for a line that appears after the reader's first click", async () => {
+    // Only the reader's own choices are remembered: a line new to a wider range starts as series_shown says.
+    fetchConfig.mockResolvedValue({ methods: METHOD })
+    fetchData.mockImplementation(async (params) => (params.week_from === '2026-W01'
+      ? [row('18-24', 5), row('80+', 9)] : [row('18-24', 5), row('25-49', 7), row('80+', 9)]))
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const view = (range) => (
+      <QueryClientProvider client={client}>
+        <MemoryRouter><TimeSeriesPanel panel={SPLIT} target={{ id: 'SARS-CoV-2', label_key: 'targets.SARS-CoV-2' }}
+          location={{ value: 'Greece' }} range={range} latest="2026-W20" /></MemoryRouter>
+      </QueryClientProvider>)
+    const { rerender } = render(view({ from: '2026-W01', to: '2026-W20' }))
+    fireEvent.click(await screen.findByRole('button', { pressed: false }))   // 18-24 on
+    await vi.waitFor(() => expect([...charted.at(-1).hidden]).toEqual([]))
+    rerender(view({ from: '2025-W01', to: '2026-W20' }))
+    await vi.waitFor(() => expect([...charted.at(-1).hidden]).toEqual(['25-49']))
+  })
+
   it('keeps a split chart with one line in range on its toggles, so a line set off stays off', async () => {
     fetchConfig.mockResolvedValue({ methods: METHOD })
     fetchData.mockResolvedValue([row('18-24', 5)])

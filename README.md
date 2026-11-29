@@ -256,7 +256,9 @@ analytics:
   mem: { season_start_week: 25, seasons: 5, panels: [Influenza/clinical/ili_rate] }
 ```
 
-`assess --full --method mem` recomputes one method's tables and keeps the others'.
+`assess --full --method mem` recomputes one method's tables and keeps the others' as served (the other methods aren't
+loaded or graded). A season's MEM thresholds stay fixed for the season, so a run that finds the seasons behind them
+revised stops and asks for `--full --method mem` rather than fit the season's new weeks differently.
 
 ### Authentication & access
 

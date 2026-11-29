@@ -424,3 +424,10 @@ def test_a_changed_setting_in_a_table_cell_keeps_the_row_whole(tmp_path):
     _graded_with(tmp_path, "a0", min_seasons=2)
     row = load_methodology(config)["en"]["markdown"].splitlines()[2]
     assert row == f"| seasons | `hs:2¦{config.analytics.min_seasons}` |"
+
+
+def test_a_source_in_the_page_s_language_alone_needs_no_english(tmp_path):
+    # The English page doesn't cite it, so only Greek is ever asked for.
+    cfg = _config(tmp_path, {"en": "No sources.\n", "el": "Βλ. [@ours].\n\n{{> references}}\n"}, locales=("en", "el"))
+    (tmp_path / "methodology" / "references.yaml").write_text("ours: {el: Το σημείωμά μας.}\n", encoding="utf-8")
+    assert "1. Το σημείωμά μας." in load_methodology(cfg)["el"]["markdown"]

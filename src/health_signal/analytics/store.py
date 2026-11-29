@@ -122,9 +122,11 @@ class FeedStore:
         self._rows: dict[tuple, dict[str, dict]] = {}
         self._spans: dict[tuple, list[list]] = {}   # key -> [[from, to, bounds], ...] in order
         self._settings: set[tuple[str, str, str]] | None = None
-        if full is True:
-            # A fresh full run starts over; an interrupted run's partial work isn't part of it.
+        if full:
+            # A fresh full run starts over; an interrupted run's partial work isn't part of it. One method's rebuild
+            # keeps the others' served tables, not a partial state an interrupted run left in its checkpoint.
             self.discard_checkpoint()
+        if full is True:
             return
         # An interrupted run's checkpoint holds the rows it started from plus what it graded since: resume from it.
         origin = self.checkpoint_dir if (self.checkpoint_dir / "assessment.csv").is_file() else self.directory
@@ -175,8 +177,11 @@ class FeedStore:
             return
         # Which series are phased in waves is checked per series with rows (check_wave_series): a new one
         # has no history to contradict.
-        stored = {row for row in self._settings if row[1] != "wave_series" and ours(row)}
-        given = {row for row in settings if row[1] != "wave_series" and ours(row)}
+        # Per-series records are checked per series (check_wave_series, check_season_history): a new series or season
+        # has no history to contradict.
+        per_series = ("wave_series", "season_history")
+        stored = {row for row in self._settings if row[1] not in per_series and ours(row)}
+        given = {row for row in settings if row[1] not in per_series and ours(row)}
         changed = sorted({f"{m}.{s}" for m, s, _ in stored ^ given})
         if changed:
             raise SettingsChanged(f"{self.directory} was assessed with other settings ({', '.join(changed)}); "
@@ -192,6 +197,17 @@ class FeedStore:
         if moved:
             raise SettingsChanged(f"{self.directory}: {'; '.join(moved)} moved between waves and seasons "
                                   f"(wave_series); run assess --full to recompute it")
+
+    def check_season_history(self, records: list[str]) -> None:
+        """`records`: "<series> <season> <digest>" for each series' latest season. Where the tables already graded that
+        season from a history with another digest, the history was revised: extending the season would mix two fits."""
+        if self._recomputes("mem") or self._settings is None:
+            return
+        stored = dict(value.rsplit(" ", 1) for _, setting, value in self._settings if setting == "season_history")
+        revised = sorted(key for key, digest in (r.rsplit(" ", 1) for r in records) if stored.get(key, digest) != digest)
+        if revised:
+            raise SettingsChanged(f"{self.directory}: the seasons behind MEM's thresholds were revised for "
+                                  f"{'; '.join(revised)} (season_history); run assess --full --method mem to recompute it")
 
     def kept_wave_series(self, current: set[str]) -> list[tuple[str, str, str]]:
         """Stored wave_series records of series no longer configured: their rows stay in the tables until a full run,

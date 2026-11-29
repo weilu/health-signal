@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Alert, Box, Button, Chip, Paper, Stack, Typography } from '@mui/material'
 import { useTranslation } from 'react-i18next'
 import { fetchData, fetchPhases, fetchPhaseStreams, fetchThresholds } from '../api.js'
-import { activeWeeks, bandsFor, phaseRuns, phaseSince, pickInRange, streamPanel, streamScale } from '../assessments.js'
+import { activeWeeks, bandsFor, ofSeries, phaseRuns, phaseSince, pickInRange, plottedSeries, streamPanel, streamScale } from '../assessments.js'
 import { chartTitle, inSentence, panelLabel, weekStamp } from '../labels.js'
 import { ResourceBoundary } from '../ResourceBoundary.jsx'
 import { toChartModel } from '../series.js'
@@ -26,7 +26,10 @@ function StreamChart({ stream, range, shading, named, scale, method, name: panel
   // Its levels, as its own tab shades them; without them the chart still stands.
   const tParams = { ...params, method: method.name }
   const thresholds = useQuery({ queryKey: ['thresholds', tParams], queryFn: () => fetchThresholds(tParams) })
-  const bands = bandsFor((thresholds.data ?? []).filter((r) => r.location === stream.location), method.levels)
+  // The plotted series' own: a stream naming fewer dimensions than its feed has can get several series' thresholds.
+  const plotted = plottedSeries(query.data)
+  const bands = plotted && !plotted.mixed
+    ? bandsFor((thresholds.data ?? []).filter((r) => ofSeries(r, plotted)), method.levels) : []
   // What it stands for, then what measures it, named as on its tab (or by its indicator, with no panel there).
   const name = panelName ?? t(`indicators.${stream.series.indicator}`, { defaultValue: stream.series.indicator })
   const title = t('phase.streamTitle', { role: t(`role.${stream.role}`, { defaultValue: stream.role }),
