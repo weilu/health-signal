@@ -148,21 +148,32 @@ page can't drift from them:
 - `{{> method}}`: the library's general method text, in the reader's language (English where the library has none);
   or one section of it at a time, so a deployment can put its own reasoning where it belongs: `{{> method.overview}}`,
   `{{> method.status}}`, `{{> method.trend}}`, `{{> method.seasons}}` (ending with the streams table),
-  `{{> method.waves}}`, `{{> method.indicators}}`, `{{> method.references}}`.
+  `{{> method.waves}}`, `{{> method.indicators}}`, `{{> method.references}}`;
+- `{{> current_activity}}`: the selected method's part (below);
+- `{{> references}}`: the page's one list of sources (below).
 
-**One page per method.** The page shows the method selected in the header. A deployment grading with several methods
-writes `methodology_dir/<method>/<language>.md` for each (e.g. `aedseo/el.md`, `mem/el.md`); one without a folder
-shows the library's text for it, and a single-method deployment's `methodology_dir/<language>.md` is read as aedseo's.
-Placeholders mean the page's method: on a MEM page `{{> method}}` is MEM's text, and `{{method.seasons}}`,
+**One page, a part per method.** `methodology_dir/<language>.md` is the whole page, shared by every method the
+dashboard grades with: an introduction, say, then the methods, prediction, open questions and references. Its
+`{{> current_activity}}` slot holds the part that changes with the method selected in the header: the deployment's
+`methodology_dir/<method>/<language>.md` (e.g. `aedseo/el.md`, which may itself place `{{> method.<section>}}` among
+its own text), or else the library's text for that method. The slot opens with a line naming the method, and its
+headings go one level down, under the page's own heading for it. Placeholders mean the selected method: in MEM's
+part `{{> method}}` is MEM's text, and `{{method.seasons}}`,
 `{{method.season_start_week}}`, `{{method.season_end_week}}`, `{{method.epidemic_param}}` and
 `{{method.intensity_levels}}` its settings; `{{> streams}}`, `{{> indicator_models}}` and `{{> phase_patterns}}`
 are aedseo's alone.
 
+**One list of sources.** Text cites by key, `[@vega2013]` or `[@vega2013; @vega2015]`. The library's sources are in
+`methodology_text/references.yaml`; a deployment adds its own in `methodology_dir/references.yaml`, as one text per
+key or one per language (`{en: …, el: …}`, English the fallback), under keys of its own. The page numbers the sources
+it cites in order of first use, so the numbers stay right as the method part changes, and lists them where it places
+`{{> references}}`.
+
 The page is CommonMark with tables and `$…$` / `$$…$$` maths; raw HTML isn't rendered. Inside maths a value
 placeholder becomes the bare value and LaTeX's own double braces are left alone; inside a fenced code block
 placeholders are shown as written. Its `##` and `###` headings
-build its contents list. An unknown placeholder, a table placeholder sharing its line, or a missing file for an
-offered language stops the app at startup. The Greece example's pages are in `examples/methodology/`.
+build its contents list. An unknown placeholder or source, a table placeholder sharing its line, or a missing file
+for an offered language stops the app at startup. The Greece example's pages are in `examples/methodology/`.
 
 ### Pages of the deployment's own
 

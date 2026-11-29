@@ -118,12 +118,13 @@ def create_app(
             raise HTTPException(status_code=404, detail=f"{language!r} is not one of this dashboard's languages")
         return overlays.get(language, {})
 
-    @app.get("/api/methodology/{language}")
-    def get_methodology(language: str, method: str | None = None, user: User = Depends(require_auth)) -> dict:
-        # Gated like the locale text: it names the panels and settings only signed-in users are sent.
+    @app.get("/api/methodology/{method}/{language}")
+    def get_methodology(method: str, language: str, user: User = Depends(require_auth)) -> dict:
+        # Gated like the locale text: it names the panels and settings only signed-in users are sent. Both choices in
+        # the path, as the deployment's pages lie on disk (methodology/<method>/<lang>.md).
         if language not in config.site.locales:
             raise HTTPException(status_code=404, detail=f"{language!r} is not one of this dashboard's languages")
-        pages = methodology.get(method or config.analytics.methods[0])
+        pages = methodology.get(method)
         if pages is None:
             raise HTTPException(status_code=404, detail=f"{method!r} isn't a method this dashboard grades with")
         return pages[language]
