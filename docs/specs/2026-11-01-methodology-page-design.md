@@ -44,8 +44,8 @@ reader belong on the Methodology page, in context, as prose and tables.
 - **Settings-filled parts stand out:** generated blocks sit in a shaded box with an amber left edge and a small
   caption (e.g. "This dashboard's streams"); inline values carry a light shade and dotted underline. The rest is
   the deployment's prose, unmarked.
-- **Where it goes:** "Configuration" in the top bar becomes "Methodology"; the Configuration page and its route
-  are removed, and the old `/config` route redirects to the Methodology page.
+- **Where it goes:** "Configuration" in the top bar becomes "Methodology"; the Configuration page and its `/config`
+  route are removed, with no redirect, since no release ever had them.
 - **Library ships general text; a deployment includes it or replaces it entirely.**
 - **The streams table** shows "Not configured" for a pathogen and location with no streams (e.g. Attica
   influenza).
