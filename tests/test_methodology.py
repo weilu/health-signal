@@ -376,11 +376,11 @@ def test_a_setting_the_grades_were_made_with_is_shown_with_the_config_s_beside_i
     _graded_with(tmp_path, "a0", min_seasons=2, year_start_week=1, burden_level_decrease=other,
                  steps_with_decrease=config.analytics.aedseo.wave_end.steps_with_decrease)
     values = placeholder_values(config)
-    assert values["analytics.min_seasons"] == f"`hs:2|{config.analytics.min_seasons}`"
-    assert values["surveillance.year_start_week"] == "`hs:1|21`"
-    assert values["surveillance.year_end_week"] == "`hs:52/53|20`"
+    assert values["analytics.min_seasons"] == f"`hs:2¦{config.analytics.min_seasons}`"
+    assert values["surveillance.year_start_week"] == "`hs:1¦21`"
+    assert values["surveillance.year_end_week"] == "`hs:52/53¦20`"
     level = config.analytics.aedseo.wave_end.burden_level_decrease.replace(" ", "_")
-    assert values["analytics.aedseo.wave_end.burden_level_decrease"] == f"`hs:t:level.{other}|t:level.{level}`"
+    assert values["analytics.aedseo.wave_end.burden_level_decrease"] == f"`hs:t:level.{other}¦t:level.{level}`"
     assert values["analytics.aedseo.wave_end.steps_with_decrease"] == (
         f"`hs:{config.analytics.aedseo.wave_end.steps_with_decrease}`")
 
@@ -389,7 +389,7 @@ def test_feeds_graded_with_different_settings_show_each(tmp_path):
     config = _config(tmp_path, feeds=2)
     _graded_with(tmp_path, "a0", min_seasons=2)
     _graded_with(tmp_path, "a1", min_seasons=4)
-    assert placeholder_values(config)["analytics.min_seasons"] == f"`hs:2, 4|{config.analytics.min_seasons}`"
+    assert placeholder_values(config)["analytics.min_seasons"] == f"`hs:2, 4¦{config.analytics.min_seasons}`"
 
 
 def test_maths_shows_the_value_the_grades_used(tmp_path):
@@ -405,12 +405,20 @@ def test_mem_s_page_shows_the_season_window_and_seasons_its_grades_used(tmp_path
     (tmp_path / "a0" / "assessed_with.csv").write_text(
         f"method,setting,value\nmem,seasons,{mem.seasons + 1}\nmem,season_start_week,{start}\n", encoding="utf-8")
     values = placeholder_values(config, "mem")
-    assert values["method.seasons"] == f"`hs:{mem.seasons + 1}|{mem.seasons}`"
-    assert values["method.season_start_week"] == f"`hs:{start}|{mem.season_start_week}`"
-    assert values["method.season_end_week"].startswith(f"`hs:{start - 1}|")
+    assert values["method.seasons"] == f"`hs:{mem.seasons + 1}¦{mem.seasons}`"
+    assert values["method.season_start_week"] == f"`hs:{start}¦{mem.season_start_week}`"
+    assert values["method.season_end_week"].startswith(f"`hs:{start - 1}¦")
 
 
 def test_a_heading_can_name_the_selected_method_as_plain_text(tmp_path):
     cfg = _config(tmp_path, {"en": "## Current activity ({{method.name}})\n\n{{> current_activity}}\n"}, analytics=_BOTH)
     assert load_methodology(cfg, "mem")["en"]["markdown"].startswith("## Current activity (MEM)\n")
     assert load_methodology(cfg, "aedseo")["en"]["markdown"].startswith("## Current activity (aedseo)\n")
+
+
+def test_a_changed_setting_in_a_table_cell_keeps_the_row_whole(tmp_path):
+    # A table cell can't hold a bare "|", even in code: the two values are set apart by "¦".
+    config = _config(tmp_path, {"en": "| setting | value |\n|---|---|\n| seasons | {{analytics.min_seasons}} |\n"})
+    _graded_with(tmp_path, "a0", min_seasons=2)
+    row = load_methodology(config)["en"]["markdown"].splitlines()[2]
+    assert row == f"| seasons | `hs:2¦{config.analytics.min_seasons}` |"
