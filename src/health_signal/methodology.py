@@ -156,7 +156,7 @@ def _in_maths(text: str, where: str, values: dict[str, str]) -> str:
             if "." in placeholder.group(2):
                 raise ValueError(f"{where}: unknown placeholder {match.group(0)}")
             return match.group(0)
-        return values[placeholder.group(2)].strip("`").removeprefix("hs:")
+        return values[placeholder.group(2)].strip("`").removeprefix("hs:").split("|")[0]
     filled = _PLACEHOLDER.sub(bare, text)
     if leftover := _DOTTED.search(filled):
         raise ValueError(f"{where}: malformed placeholder {leftover.group(0)}")
@@ -171,27 +171,43 @@ def _label(key: str) -> str:
     return f"`hs:t:{key}`"
 
 
+def _graded(configured, recorded: list[str] | None, show=str) -> str:
+    """A setting as the served grades were made with it. Where they used another value than the config now says, the
+    marker carries both, `hs:<used>|<configured>`, so the page shows the value behind the grades and flags the change."""
+    if not recorded or recorded == [str(configured)]:
+        return f"`hs:{show(configured)}`"
+    return f"`hs:{', '.join(show(v) for v in recorded)}|{show(configured)}`"
+
+
 def placeholder_values(config: Config, method: str = "aedseo") -> dict[str, str]:
     start = config.surveillance.year_start_week
+    used = _recorded(config, method)
+    # The surveillance year is aedseo's season, so its tables record it, whichever method's page this is.
+    starts = _recorded(config, "aedseo").get("year_start_week")
     values = {
-        "surveillance.year_start_week": _value(start),
-        "surveillance.year_end_week": _value(_end_week(start)),
-        "analytics.min_seasons": _value(config.analytics.min_seasons),
+        "surveillance.year_start_week": _graded(start, starts),
+        "surveillance.year_end_week": _graded(_end_week(start), starts and [str(_end_week(w)) for w in starts]),
+        "analytics.min_seasons": _graded(config.analytics.min_seasons, used.get("min_seasons")),
         "method.build": _value(", ".join(_builds(config, method)) or "—"),
         "phase.max_dip": _value(MAX_DIP),
         "phase.max_missing": _value(MAX_MISSING),
     }
     if method == "aedseo":
         wave_end = config.analytics.aedseo.wave_end
+        level = lambda value: f"t:level.{value.replace(' ', '_')}"  # noqa: E731
         values |= {
-            "analytics.aedseo.wave_end.steps_with_decrease": _value(wave_end.steps_with_decrease),
-            "analytics.aedseo.wave_end.burden_level_decrease":
-                _label(f"level.{wave_end.burden_level_decrease.replace(' ', '_')}"),
+            "analytics.aedseo.wave_end.steps_with_decrease": _graded(wave_end.steps_with_decrease,
+                                                                     used.get("steps_with_decrease")),
+            "analytics.aedseo.wave_end.burden_level_decrease": _graded(wave_end.burden_level_decrease,
+                                                                       used.get("burden_level_decrease"), level),
         }
     else:
         mem = config.analytics.mem
-        values |= {"method.seasons": _value(mem.seasons), "method.season_start_week": _value(mem.season_start_week),
-                   "method.season_end_week": _value(_end_week(mem.season_start_week)),
+        season_starts = used.get("season_start_week")
+        values |= {"method.seasons": _graded(mem.seasons, used.get("seasons")),
+                   "method.season_start_week": _graded(mem.season_start_week, season_starts),
+                   "method.season_end_week": _graded(_end_week(mem.season_start_week),
+                                                     season_starts and [str(_end_week(w)) for w in season_starts]),
                    # The pathogens it leaves out, as the tabs name them: it assumes one epidemic a season.
                    "method.not_graded": ", ".join(_label(f"targets.{t.id}") for t in config.targets
                                                   if t.id in config.analytics.wave_pathogens)
@@ -205,14 +221,29 @@ def placeholder_values(config: Config, method: str = "aedseo") -> dict[str, str]
     return values
 
 
-def _end_week(start: int) -> int | str:
+def _end_week(start) -> int | str:
     # A calendar year ends in week 52 or, in a long ISO year, 53.
-    return start - 1 if start > 1 else "52/53"
+    return int(start) - 1 if int(start) > 1 else "52/53"
 
 
 def _parameter(value) -> str:
     # A list of levels reads as percentages ("40%, 90%, 97.5%"), the way MEM's papers state them.
     return ", ".join(f"{v * 100:g}%" for v in value) if isinstance(value, list) else str(value)
+
+
+def _recorded(config: Config, method: str) -> dict[str, list[str]]:
+    """Each setting the method's served tables were graded with, as {setting: values}, one per distinct value across
+    the feeds, in feed order; empty before any assessment."""
+    recorded: dict[str, list[str]] = {}
+    for feed in config.data.feeds if config.data else []:
+        path = Path(feed.assessments) / "assessed_with.csv" if feed.assessments else None
+        if path is None or not path.is_file():
+            continue
+        rows = read_table(path, ["method", "setting", "value"])
+        for setting, value in rows.loc[rows["method"] == method, ["setting", "value"]].itertuples(index=False):
+            if str(value) not in recorded.setdefault(setting, []):
+                recorded[setting].append(str(value))
+    return recorded
 
 
 def _builds(config: Config, method: str) -> list[str]:

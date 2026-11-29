@@ -308,6 +308,7 @@
       "warning": "Amber",
       "error": "Red"
     },
-    "none": "none"
+    "none": "none",
+    "settingChanged": "The grades shown were made with {{used}}. The settings now say {{configured}}, which applies once the dashboard is regraded."
   }
 }
