@@ -640,3 +640,9 @@ def test_a_split_chart_can_start_with_some_lines_shown():
     assert Panel(id="p", query=q, series_by="age", series_shown=["65+"]).series_shown == ["65+"]
     with pytest.raises(ValidationError, match="series_shown"):
         Panel(id="p", query=q, series_shown=["65+"])   # nothing to choose between without series_by
+
+
+def test_mem_needs_at_least_two_training_seasons():
+    # R's mem can't fit thresholds from one season: every MEM fit would fail.
+    with pytest.raises(ValidationError, match="seasons"):
+        _analytics_cfg({"methods": ["aedseo", "mem"], "mem": {"seasons": 1}})

@@ -155,9 +155,10 @@ class FeedStore:
             if self._settings is not None:
                 self._settings = {row for row in self._settings if row[0] != full}
 
-    def kept_settings(self) -> list[tuple[str, str, str]]:
-        """The other methods' recorded settings when one method is recomputed: written back as they were read."""
-        return sorted(self._settings or ()) if isinstance(self.full, str) else []
+    def kept_settings(self, running: list[str]) -> list[tuple[str, str, str]]:
+        """The recorded settings of methods this run doesn't grade: their rows stay, so their settings are written back
+        as they were read."""
+        return sorted(row for row in self._settings or () if row[0] not in running)
 
     def _recomputes(self, method: str | None) -> bool:
         return self.full is True or (method is not None and self.full == method)
@@ -208,6 +209,11 @@ class FeedStore:
         if revised:
             raise SettingsChanged(f"{self.directory}: the seasons behind MEM's thresholds were revised for "
                                   f"{'; '.join(revised)} (season_history); run assess --full --method mem to recompute it")
+
+    def kept_season_history(self, current: list[str]) -> list[tuple[str, str, str]]:
+        """Stored season_history records of series and seasons `current` doesn't fingerprint again."""
+        keys = {r.rsplit(" ", 1)[0] for r in current}
+        return [r for r in self._settings or () if r[1] == "season_history" and r[2].rsplit(" ", 1)[0] not in keys]
 
     def kept_wave_series(self, current: set[str]) -> list[tuple[str, str, str]]:
         """Stored wave_series records of series no longer configured: their rows stay in the tables until a full run,

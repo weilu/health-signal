@@ -66,7 +66,8 @@ def assess(config: Config, *, full: bool = False, method: str | None = None, job
         raise ValueError("the config has no data.feeds to assess")
     if method is not None and method not in config.analytics.methods:
         raise ValueError(f"{method!r} isn't one of analytics.methods {config.analytics.methods}")
-    if "aedseo" in config.analytics.methods and config.surveillance.year_start_week == 1:
+    running = [method] if full and method else config.analytics.methods
+    if "aedseo" in running and config.surveillance.year_start_week == 1:
         # aedseo's season ends the week before it starts, and it has no week 0: every fit would fail.
         raise RuntimeError("aedseo can't model a season starting in week 1; set surveillance.year_start_week "
                            "to 2-52 (e.g. 21 for W21-W20 respiratory seasons)")
@@ -144,22 +145,25 @@ def _mem_part(config, version, chosen, stores, profiles):
     # MEM has no exposure model, but the profile's rules still decide what it sees as missing: a stand-in value, or a
     # week without its denominator, is a gap to it.
     feed_settings = {feed: settings + _modelling_rules(method, profiles[feed]) for feed in stores}
-    # Each series' latest season keeps the thresholds its history gave it: a revision to that history between runs
-    # would fit the new weeks differently, so the history is fingerprinted and checked before extending the season.
-    for s in chosen:
-        season = season_of(s.periods[-1], mem.season_start_week)
-        digest = history_digest(s, season, start_week=mem.season_start_week, seasons=mem.seasons)
-        feed_settings[s.feed].append((method, "season_history", f"{_label(s)} {season} {digest}"))
-    for feed, store in stores.items():
-        store.check_season_history([value for m, setting, value in feed_settings[feed] if setting == "season_history"])
     options = dict(start_week=mem.season_start_week, seasons=mem.seasons, min_seasons=config.analytics.min_seasons)
+    # A season keeps the thresholds its history gave it: a revision to that history between runs would fit the new
+    # weeks differently, so the history of every season a run grades in is fingerprinted and checked first.
+    records = {feed: [] for feed in stores}
     jobs = []
     for s in chosen:
         store = stores[s.feed]
         last = store.resume_week(s, method)
         weeks = [p for p in s.periods if last is None or p > last]
+        for season in sorted({season_of(p, mem.season_start_week) for p in weeks}):
+            digest = history_digest(s, season, start_week=mem.season_start_week, seasons=mem.seasons)
+            records[s.feed].append(f"{_label(s)} {season} {digest}")
         if weeks:
             jobs.append(_Job(method, assess_mem_series, s, weeks, {**options, "state": store.resume(s, method)}))
+    for feed, store in stores.items():
+        store.check_season_history(records[feed])
+        # Seasons this run doesn't grade in, a left-out series' included, keep theirs until they are graded again.
+        feed_settings[feed] += sorted({(method, "season_history", r) for r in records[feed]}
+                                      | set(store.kept_season_history(records[feed])))
     return feed_settings, jobs
 
 
@@ -179,10 +183,11 @@ def _assess(config: Config, full: bool | str, jobs: int, backends: dict[str, Cal
                            + "".join(f"\n  {w}" for w in warnings))
     stores = {f.id: FeedStore(f.assessments, profiles[f.id], full=full) for f in config.data.feeds if f.assessments}
     # One method recomputed: only it is loaded, checked and graded; the others' tables and settings stand as read.
-    feed_settings = {feed: store.kept_settings() for feed, store in stores.items()}
+    running = [full] if isinstance(full, str) else config.analytics.methods
+    feed_settings = {feed: store.kept_settings(running) for feed, store in stores.items()}
     jobs_to_run: list[tuple[Callable, _Job]] = []
     made: dict[str, object] = {}   # this process's backend per method, made once: each loads its R packages
-    for method in [full] if isinstance(full, str) else config.analytics.methods:
+    for method in running:
         if method not in backends:
             raise RuntimeError(f"no backend for method {method!r}")
         factory = backends[method]

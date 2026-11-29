@@ -523,3 +523,52 @@ def test_mem_phases_a_pathogen_from_its_two_streams(tmp_path):
     phases = PhaseSource(tmp_path / "phase.csv").phases()
     assert {p.method for p in phases} == {"aedseo", "mem"}
     assert {p.phase for p in phases if p.method == "mem"} <= {"in_season", "out_of_season"}
+
+
+def _sari_revised_feed(tmp_path, n, revised):
+    values = [5 + (i % 52) for i in range(n)]
+    sari = list(values)
+    sari[revised] += 7
+    write_feed(tmp_path / "c", erviss_rows("Greece", "ILIconsultationrate", "per_100k", values)
+               + erviss_rows("Greece", "SARIrate", "per_100k", sari, survtype="SARI syndromic"))
+
+
+def test_a_series_left_out_of_mem_for_a_run_keeps_its_season_fingerprint(tmp_path):
+    # Its rows stay while it's left out, so restoring it must still catch a revision to the history behind them.
+    both = _config(tmp_path, streams=False, analytics={"methods": ["mem"]})
+    narrowed = _config(tmp_path, streams=False, analytics={"methods": ["mem"], "mem": {"panels": ["Influenza/clinical/ili"]}})
+    _mem_feed(tmp_path, 200)
+    assess(both, backend={"mem": FakeMem})
+    _mem_feed(tmp_path, 201)
+    assess(narrowed, backend={"mem": FakeMem})
+    _sari_revised_feed(tmp_path, 202, revised=60)
+    with pytest.raises(SettingsChanged, match="SARIrate"):
+        assess(both, backend={"mem": FakeMem})
+
+
+def test_extending_a_season_into_the_next_still_checks_the_one_it_extends(tmp_path):
+    # Feed ends 2024-W37, in the season starting 2023-W40; the next run grades W38-W39 of it, then the new season.
+    cfg = _config(tmp_path, streams=False, analytics={"methods": ["mem"]})
+    _mem_feed(tmp_path, 193)
+    assess(cfg, backend={"mem": FakeMem})
+    _mem_feed(tmp_path, 197, revised=60)
+    with pytest.raises(SettingsChanged, match="season_history"):
+        assess(cfg, backend={"mem": FakeMem})
+
+
+def test_a_mem_rebuild_isnt_blocked_by_aedseo_s_season_window(tmp_path):
+    cfg = _config(tmp_path, streams=False, year_start_week=1, analytics={"methods": ["aedseo", "mem"]})
+    _long_feed(tmp_path)
+    assert assess(cfg, full=True, method="mem", backend={"mem": FakeMem}).weeks == 200
+
+
+def test_a_method_dropped_for_a_run_keeps_its_recorded_settings(tmp_path):
+    # Its rows stay served, so their provenance stays too, and re-enabling it unchanged carries on.
+    both = _config(tmp_path, analytics={"methods": ["aedseo", "mem"]})
+    _long_feed(tmp_path)
+    assess(both, backend=_BOTH)
+    recorded = {line for line in (tmp_path / "a" / "assessed_with.csv").read_text().splitlines() if line.startswith("mem,")}
+    assess(_config(tmp_path, analytics={"methods": ["aedseo"]}), backend=_BOTH)
+    assert recorded <= set((tmp_path / "a" / "assessed_with.csv").read_text().splitlines())
+    _long_feed(tmp_path)
+    assess(both, backend=_BOTH)
