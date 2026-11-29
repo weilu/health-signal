@@ -80,7 +80,8 @@ export function TimeSeriesPanel({ panel, target, location, range, latest }) {
           const series = model.series.map((s) => ({ ...s, label: panel.series_by ? seriesLabel(t, panel.series_by, s.key) : title }))
           const unit = t(`unit.${model.unit}`, { defaultValue: model.unit })
           if (asTable) return <SeriesTable periods={model.periods} series={series} unit={unit} />
-          if (series.length < 2) return <TimeSeriesChart periods={model.periods} series={series} unit={unit} scale={panel.y_scale} {...chartExtras} />
+          // A split chart keeps its toggles even with one line in range, so a line set off stays off.
+          if (!panel.series_by) return <TimeSeriesChart periods={model.periods} series={series} unit={unit} scale={panel.y_scale} {...chartExtras} />
           const hidden = toggled ?? new Set(panel.series_shown ? series.map((s) => s.key).filter((k) => !panel.series_shown.includes(k)) : [])
           const toggle = (key) => setToggled(new Set(hidden.has(key) ? [...hidden].filter((k) => k !== key) : [...hidden, key]))
           return (

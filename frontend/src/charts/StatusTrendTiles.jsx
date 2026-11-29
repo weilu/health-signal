@@ -79,6 +79,9 @@ export function StatusTrendTiles({ pick, method }) {
   if (!pick.row) return <NoneInRange />
   const { row, current } = pick
   const tone = levelTone(method.levels, row.level)
+  // A method may word a trend its own way: MEM says why it didn't assess one, which holds only at its lowest level (below
+  // the epidemic threshold); after a missing week, or with no fit, it's plainly not assessed.
+  const ownWords = row.trend !== 'not_assessed' || row.level === method.levels[0]
   const trend = trendTone(row.trend)
   return (
     <Stack spacing={2.25}>
@@ -92,12 +95,12 @@ export function StatusTrendTiles({ pick, method }) {
         </Stack>
       </Tile>
       <Tile title={t('assessment.trend')} current={current} footer={trendFooter(t, pick, row)}
-        note={row.trend === 'not_assessed' ? t(`methods.${row.method}.trend_note`, { defaultValue: '' }) || undefined : undefined}>
+        note={ownWords ? t(`methods.${row.method}.trend_note`, { defaultValue: '' }) || undefined : undefined}>
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           {row.trend && <TrendMark trend={row.trend} size={28} />}
           <Typography variant="h5" component="p" sx={{ color: toneTextColor(trend) }}>
-            {/* A method may word a trend its own way: MEM says why it didn't assess one. */}
-            {row.trend ? t(`methods.${row.method}.trend.${row.trend}`, { defaultValue: t(`trend.${row.trend}`) }) : '—'}
+            {row.trend ? (ownWords ? t(`methods.${row.method}.trend.${row.trend}`, { defaultValue: t(`trend.${row.trend}`) })
+              : t(`trend.${row.trend}`)) : '—'}
           </Typography>
         </Stack>
         {hasGrowth(row) && (

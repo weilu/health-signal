@@ -132,4 +132,12 @@ describe('TimeSeriesPanel lines a reader can turn on and off', () => {
     fireEvent.click(chips[0])
     await vi.waitFor(() => expect([...charted.at(-1).hidden]).toEqual([]))
   })
+
+  it('keeps a split chart with one line in range on its toggles, so a line set off stays off', async () => {
+    fetchConfig.mockResolvedValue({ methods: METHOD })
+    fetchData.mockResolvedValue([row('18-24', 5)])
+    renderPanel({ value: 'Greece' }, SPLIT)
+    expect(await screen.findByRole('button', { pressed: false })).toBeTruthy()
+    expect([...charted.at(-1).hidden]).toEqual(['18-24'])
+  })
 })
