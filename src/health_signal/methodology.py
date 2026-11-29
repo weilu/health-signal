@@ -271,6 +271,8 @@ def placeholder_values(config: Config, method: str = "aedseo") -> dict[str, str]
         "surveillance.year_end_week": _graded(_end_week(start), starts and [str(_end_week(w)) for w in starts]),
         "analytics.min_seasons": _graded(config.analytics.min_seasons, used.get("min_seasons")),
         "method.build": _value(", ".join(_builds(config, method)) or "—"),
+        # Plain, not a marked setting: it names the method, as in a heading, and gives the heading its anchor.
+        "method.name": METHODS[method].label,
         "phase.max_dip": _value(MAX_DIP),
         "phase.max_missing": _value(MAX_MISSING),
     }

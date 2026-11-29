@@ -3,6 +3,7 @@ from pydantic import BaseModel, model_validator
 class Method(BaseModel):
     # Levels are ordered lowest first: the UI colours by position, so any method's grades fit the tiles.
     name: str
+    label: str   # as text names it, the same in every language ("MEM"); the browser's own labels may translate it
     levels: list[str]
     phases: list[str]
     trend: bool
@@ -27,7 +28,7 @@ class Method(BaseModel):
 # The aedseo paper's validated settings (SSI; medRxiv 2025, doi:10.1101/2025.11.18.25340240): the window, the
 # families, decay_factor and the 95% interval are aedseo's defaults; n_peak=3 and conf_levels=0.975 (Supplement S5)
 # override its 6 and 0.95.
-AEDSEO = Method(name="aedseo", levels=["very_low", "low", "medium", "high", "very_high"],
+AEDSEO = Method(name="aedseo", label="aedseo", levels=["very_low", "low", "medium", "high", "very_high"],
                 phases=["in_season", "out_of_season", "in_wave", "between_waves"], trend=True,
                 active_phases=["in_season", "in_wave"], stream_roles=["cases", "admissions"],
                 trends=["increasing", "stable", "decreasing", "inconclusive"], waves=True,
@@ -40,7 +41,7 @@ MAX_MISSING = 8  # missing weeks a season survives: a reporting outage, not its 
 # The Moving Epidemic Method (Vega et al. 2013, 2015; R package mem): epidemic and intensity thresholds from past
 # seasons, week-on-week trend during an epidemic. One epidemic a season, so seasons but no waves; a pathogen's season
 # pairs two streams, as aedseo's does. Its parameters are mem's defaults (i.param, i.level.intensity, i.level.threshold).
-MEM = Method(name="mem", levels=["baseline", "low", "medium", "high", "very_high"],
+MEM = Method(name="mem", label="MEM", levels=["baseline", "low", "medium", "high", "very_high"],
              phases=["in_season", "out_of_season"], active_phases=["in_season"], stream_roles=["cases", "admissions"],
              trend=True,
              trends=["increasing", "stable", "decreasing", "not_assessed"],

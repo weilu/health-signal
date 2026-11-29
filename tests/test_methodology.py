@@ -408,3 +408,9 @@ def test_mem_s_page_shows_the_season_window_and_seasons_its_grades_used(tmp_path
     assert values["method.seasons"] == f"`hs:{mem.seasons + 1}|{mem.seasons}`"
     assert values["method.season_start_week"] == f"`hs:{start}|{mem.season_start_week}`"
     assert values["method.season_end_week"].startswith(f"`hs:{start - 1}|")
+
+
+def test_a_heading_can_name_the_selected_method_as_plain_text(tmp_path):
+    cfg = _config(tmp_path, {"en": "## Current activity ({{method.name}})\n\n{{> current_activity}}\n"}, analytics=_BOTH)
+    assert load_methodology(cfg, "mem")["en"]["markdown"].startswith("## Current activity (MEM)\n")
+    assert load_methodology(cfg, "aedseo")["en"]["markdown"].startswith("## Current activity (aedseo)\n")
