@@ -231,7 +231,7 @@ themselves in the same format, with or without aedseo.
 **More than one method.** `analytics.methods` lists the methods `assess` grades with, `[aedseo]` by default; the first
 is the one the dashboard shows by default. The other is the **Moving Epidemic Method** ([mem](https://cran.r-project.org/package=mem),
 Vega et al.), as ERVISS uses it for ILI/ARI: each season's epidemic and intensity thresholds come from the
-`analytics.mem.seasons` (default 5) complete seasons before it, in MEM's own window starting at
+`analytics.mem.seasons` (default 5, at least 2) complete seasons before it, in MEM's own window starting at
 `analytics.mem.season_start_week` (default 40), and stay fixed for the season. Its levels are baseline, low, medium,
 high and very high; its trend compares each week with the last, and isn't assessed below the epidemic threshold.
 MEM assumes one epidemic a season, so it leaves out series graded in waves; a pathogen's MEM season pairs two streams
@@ -246,7 +246,7 @@ analytics:
 ```
 
 `assess --full --method mem` recomputes one method's tables and keeps the others' as served (the other methods aren't
-loaded or graded). A season's MEM thresholds stay fixed for the season, so a run that finds the seasons behind them
+loaded or graded); a method dropped from `analytics.methods` keeps its tables and settings until a full run. A season's MEM thresholds stay fixed for the season, so a run that finds the seasons behind them
 revised stops and asks for `--full --method mem` rather than fit the season's new weeks differently.
 
 ### Authentication & access

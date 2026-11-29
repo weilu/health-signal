@@ -314,7 +314,7 @@ class MemConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     # MEM's own season window, so its thresholds can match those of an outside source laid out on another one.
     season_start_week: int = Field(40, ge=1, le=52)
-    seasons: PositiveInt = 5   # past seasons each season's thresholds come from
+    seasons: int = Field(5, ge=2)   # past seasons each season's thresholds come from; R's mem fits from two or more
     panels: list[str] | None = None
 
 
