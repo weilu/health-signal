@@ -160,15 +160,22 @@ grade it.
 - **The page follows the selected method**: it shows that method's text, and the selector's choice carries to it
   like the other filters (the top bar's Methodology link keeps `?method=`). A dashboard grading with one method is
   unchanged.
-- **A page per method.** A deployment writes `methodology_dir/<method>/<language>.md`, e.g. `aedseo/el.md` and
-  `mem/el.md`. A method without a deployment page shows the library's general text for it. *(My call: the old
-  `methodology_dir/<language>.md` layout is read as aedseo's page, so a single-method deployment needs no change.)*
+- **One page, a part per method** *(revised Nov 2026, per the dashboard review's Method tab structure)*. The
+  deployment's `methodology_dir/<language>.md` is the whole page, shared by every method (an introduction,
+  prediction, expert review, references). Its `{{> current_activity}}` slot holds the selected method's part: the
+  deployment's `methodology_dir/<method>/<language>.md`, e.g. `aedseo/el.md`, or else the library's general text
+  for that method. The slot sits under the page's own heading for it, so its headings go one level down, and it
+  opens with a line naming the method.
+- **One references list.** Text cites sources by key, `[@key]`; the library ships its sources
+  (`methodology_text/references.yaml`) and a deployment adds its own (`methodology_dir/references.yaml`). Each page
+  numbers what it cites in order of first use and lists it at `{{> references}}`, so the numbers stay right as the
+  method part changes.
 - **Placeholders keep their names and mean the page's method**: `{{> method}}` and `{{> method.<section>}}` inline
   that method's library text, `{{method.build}}` its package build, `{{> levels}}` its levels. Each method declares
   its own values (aedseo's `n_peak`, `conf_levels`, …; MEM's `seasons`, `season_start_week`, …) and sections. A
   placeholder the page's method doesn't have stops startup, as an unknown one does today: `{{> streams}}` and
   `{{> phase_patterns}}` belong to aedseo's pathogen-level phases, so a MEM page can't use them.
-- **The API:** `GET /api/methodology/{language}?method=mem`; without `method`, the deployment's default.
+- **The API:** `GET /api/methodology/{method}/{language}`, both in the path as the pages lie on disk.
 - The library ships MEM's general text in English and Greek (`methodology_text/mem.{en,el}.md`): overview,
   status, trend, references, saying that MEM was built for ILI/ARI and grades each indicator on its own.
 

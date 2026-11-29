@@ -5,6 +5,8 @@ import re
 from collections.abc import Callable
 from pathlib import Path
 
+import yaml
+
 from .config import Config
 from .datasource import read_table
 from .methods import MAX_DIP, MAX_MISSING, METHODS
@@ -24,40 +26,98 @@ _FENCE = re.compile(r"`{3,}|~{3,}")
 # A dotted name after {{ is a setting's, however it's mistyped (a capital, a hyphen, a missing brace): LaTeX's own
 # double braces never hold one.
 _DOTTED = re.compile(r"\{\{\s*>?\s*[A-Za-z_][\w-]*\.[^\s{}$]*\s*\}?\}?")
+# A citation names its sources by key, [@key] or [@a; @b]; the page numbers them in order of first use.
+_CITATION = re.compile(r"\[(@[\w-]+(?:\s*;\s*@[\w-]+)*)\]")
+_REFERENCES = "<!-- hs:references -->"
+# The shared page's slot for the selected method's own part: how current activity is graded.
+SLOT = "current_activity"
 
 
 def load_methodology(config: Config, method: str | None = None, data_locations: set[str] | None = None) -> dict[str, dict]:
     """{language: {"markdown", "blocks"}} for one graded method (the default one unless named): values become inline
     markers the browser styles as settings, blocks become fenced markers it draws from `blocks` with its own labels,
-    so tables read as the tabs do."""
+    so tables read as the tabs do.
+
+    A deployment's `<lang>.md` is the whole page, shared by every method; its {{> current_activity}} slot holds the
+    selected method's part: the deployment's `<method>/<lang>.md`, or else the library's text for it. Without a
+    methodology_dir the page is the library's text alone. Sources are cited by key and numbered across the page."""
     method = method or config.analytics.methods[0]
     values = placeholder_values(config, method)
     blocks = block_data(config, method, data_locations)
-    directory = _page_dir(config, method)
+    sources = _sources(config)
+    root = Path(config.site.methodology_dir) if config.site.methodology_dir else None
     pages = {}
     for language in config.site.locales:
-        method_text = lambda name: _library_text(method, language, values, name)  # noqa: E731 - only when asked for
-        if directory is None:
-            markdown = method_text("method")
+        def library(name: str, language=language) -> str | None:
+            if name == "method" or (name.startswith("method.") and name[7:] in library_sections("en", method)):
+                return _library_text(method, language, values, sources, name)
+            return None
+
+        def shared(name: str, language=language) -> str | None:
+            if name == SLOT:
+                return _current_activity(root, method, language, values, sources, library)
+            return library(name)
+
+        if root is None:
+            markdown = _library_text(method, language, values, sources, "method")
         else:
-            path = directory / f"{language}.md"
+            path = root / f"{language}.md"
             if not path.is_file():
-                raise ValueError(f"{directory} has no {path.name} for offered language {language!r}")
-            markdown = _fill(path.read_text(encoding="utf-8"), path.name, values, method_text, method)
-        pages[language] = {"markdown": markdown, "blocks": blocks}
+                raise ValueError(f"{root} has no {path.name} for offered language {language!r}")
+            markdown = _fill(path.read_text(encoding="utf-8"), path.name, values, method, sources, shared)
+        pages[language] = {"markdown": _cite(markdown, sources, language), "blocks": blocks}
     return pages
 
 
-def _page_dir(config: Config, method: str) -> Path | None:
-    # A folder per method; a single-method deployment's pages may sit at the top, read as aedseo's.
-    root = config.site.methodology_dir
-    if root is None:
-        return None
-    if (Path(root) / method).is_dir():
-        return Path(root) / method
-    if method == "aedseo" and any(Path(root).glob("*.md")):
-        return Path(root)
-    return None
+def _current_activity(root: Path, method: str, language: str, values: dict[str, str], sources: dict,
+                      library: Callable[[str], str | None]) -> str:
+    # Under the page's own heading for it, so one level down; opened by a line naming the method, as it changes with
+    # the header's selection. The library's references join the page's one list instead.
+    folder = root / method
+    if folder.is_dir():
+        path = folder / f"{language}.md"
+        if not path.is_file():
+            raise ValueError(f"{folder} has no {path.name} for offered language {language!r}")
+        text = _fill(path.read_text(encoding="utf-8"), f"{method}/{path.name}", values, method, sources, library)
+    else:
+        text = _library_text(method, language, values, sources, "method", leave_out=("references",))
+    return "```hs-block\nselected_method\n```\n\n" + _demote(text)
+
+
+def _demote(markdown: str) -> str:
+    return "\n".join("#" + line if not code and re.match(r"#{1,5}\s", line) else line
+                     for line, code in _code_lines(markdown.splitlines()))
+
+
+def _sources(config: Config) -> dict:
+    """Every source a page may cite: the library's, then the deployment's own `references.yaml` beside its pages."""
+    sources = yaml.safe_load((TEXT_DIR / "references.yaml").read_text(encoding="utf-8"))
+    path = Path(config.site.methodology_dir) / "references.yaml" if config.site.methodology_dir else None
+    if path is not None and path.is_file():
+        own = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        if clash := sorted(own.keys() & sources.keys()):
+            raise ValueError(f"{path}: {', '.join(clash)} is a library source already; give the deployment's its own key")
+        sources |= own
+    return sources
+
+
+def _source_text(entry, language: str) -> str:
+    # One text for every language, or one per language with English the fallback.
+    return entry if isinstance(entry, str) else entry.get(language, entry["en"])
+
+
+def _cite(markdown: str, sources: dict, language: str) -> str:
+    """Number the page's citations in order of first use, and list the cited sources where the page asks."""
+    order: list[str] = []
+
+    def number(match: re.Match) -> str:
+        keys = [k.strip().lstrip("@") for k in match.group(1).split(";")]
+        order.extend(k for k in keys if k not in order)
+        return "[" + ", ".join(str(order.index(k) + 1) for k in keys) + "]"
+
+    lines = [line if code else _CITATION.sub(number, line) for line, code in _code_lines(markdown.splitlines())]
+    listed = "\n".join(f"{n}. {_source_text(sources[key], language)}" for n, key in enumerate(order, start=1))
+    return "\n".join(listed if line == _REFERENCES else line for line in lines) + "\n"
 
 
 def _library_path(method: str, language: str) -> Path:
@@ -82,27 +142,40 @@ def library_sections(language: str, method: str = "aedseo") -> list[str]:
     return list(_sections(method, language))
 
 
-def _library_text(method: str, language: str, values: dict[str, str], name: str) -> str:
+def _library_text(method: str, language: str, values: dict[str, str], sources: dict, name: str,
+                  leave_out: tuple[str, ...] = ()) -> str:
     sections = _sections(method, language)
-    text = "\n".join(sections.values()) if name == "method" else sections[name.split(".", 1)[1]]
-    return _fill(text, _library_path(method, language).name, values, None, method)
+    text = ("\n".join(t for n, t in sections.items() if n not in leave_out) if name == "method"
+            else sections[name.split(".", 1)[1]])
+    return _fill(text, _library_path(method, language).name, values, method, sources, None)
 
 
-def _fill(text: str, file: str, values: dict[str, str], method_text: Callable[[], str] | None, method: str) -> str:
-    lines, fence, display_math = [], None, False
-    for number, line in enumerate(text.splitlines(), start=1):
-        where = f"{file} line {number}"
-        # An author showing a placeholder in code means it as written. As in CommonMark, a fence closes only on a run
-        # of its own character at least as long, alone on its line, so a shorter or other fence inside is content.
+def _code_lines(lines: list[str]):
+    """Each line with whether it's code: in a fenced block, its fences included. As in CommonMark, a fence closes only
+    on a run of its own character at least as long, alone on its line, so a shorter or other fence inside is content."""
+    fence = None
+    for line in lines:
         marker = _FENCE.match(line.lstrip())
         if fence is None and marker:
             fence = marker.group(0)
+            yield line, True
         elif fence is not None:
             if marker and line.strip() == marker.group(0) and marker.group(0)[0] == fence[0] and len(marker.group(0)) >= len(fence):
                 fence = None
+            yield line, True
         else:
-            marker = None
-        if fence is not None or marker:
+            yield line, False
+
+
+def _fill(text: str, file: str, values: dict[str, str], method: str, sources: dict,
+          include: Callable[[str], str | None] | None) -> str:
+    """Placeholders filled and checked; `include` gives the text a {{> name}} line stands for, where this file may
+    include any (the library's sections, the shared page's slot)."""
+    lines, display_math = [], False
+    for number, (line, code) in enumerate(_code_lines(text.splitlines()), start=1):
+        where = f"{file} line {number}"
+        # An author showing a placeholder in code means it as written.
+        if code:
             lines.append(line)
             continue
         if line.strip() == "$$":
@@ -113,12 +186,21 @@ def _fill(text: str, file: str, values: dict[str, str], method_text: Callable[[]
         block = _PLACEHOLDER.fullmatch(line.strip())
         if block and block.group(1):
             name = block.group(2)
-            library = name == "method" or (name.startswith("method.") and name[7:] in library_sections("en", method))
-            if not (library or name in BLOCKS[method]) or (library and method_text is None):
-                raise ValueError(f"{file} line {number}: unknown placeholder {block.group(0)} for {method}")
-            lines.append(method_text(name) if library else f"```hs-block\n{name}\n```")
+            included = include(name) if include else None
+            if included is not None:
+                lines.append(included)
+            elif name == "references":
+                lines.append(_REFERENCES)
+            elif name in BLOCKS[method]:
+                lines.append(f"```hs-block\n{name}\n```")
+            else:
+                raise ValueError(f"{where}: unknown placeholder {block.group(0)} for {method}")
             continue
         lines.append(_fill_line(line, where, values))
+        for citation in _CITATION.finditer(lines[-1]):
+            for key in (k.strip().lstrip("@") for k in citation.group(1).split(";")):
+                if key not in sources:
+                    raise ValueError(f"{where}: unknown source [@{key}]")
     return "\n".join(lines) + "\n"
 
 
@@ -286,11 +368,12 @@ def block_data(config: Config, method: str = "aedseo", data_locations: set[str] 
     streams_rows = [{"target": t.id, "location": location, "streams": streams(t.id, location)}
                     for t in pathogens for location in locations]
     if method != "aedseo":
-        return {"streams": streams_rows, "levels": {"method": method}}
+        return {"streams": streams_rows, "levels": {"method": method}, "selected_method": {"method": method}}
     return {
         "streams": streams_rows,
         "phase_patterns": [{"target": t.id, "pattern": "waves" if t.id in config.analytics.wave_pathogens else "season"}
                            for t in pathogens],
         "indicator_models": unique,
         "levels": {"method": method},
+        "selected_method": {"method": method},
     }

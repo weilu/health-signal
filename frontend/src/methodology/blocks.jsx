@@ -121,6 +121,14 @@ export function Block({ name, blocks }) {
   const { t, i18n } = useTranslation()
   const config = useQuery({ queryKey: ['config'], queryFn: fetchConfig }).data
   const data = blocks?.[name]
+  // A line of the text rather than a table of settings, so it sits in the prose, unboxed.
+  if (name === 'selected_method') {
+    return data && (
+      <Typography sx={{ my: 2 }}>
+        {t('methodology.selectedMethod', { method: t(`methods.${data.method}.name`, { defaultValue: data.method }) })}
+      </Typography>
+    )
+  }
   const Body = config && data ? BLOCKS[name] : null
   return (
     <GeneratedBox caption={t(`methodology.caption.${name}`, { defaultValue: name })}>

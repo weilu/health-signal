@@ -6,17 +6,17 @@ The dashboard presents an interpretation of each indicator on two axes:
 - **Status**: how intense activity is at present, relative to earlier seasons; and
 - **Trend**: whether activity is rising or falling.
 
-Both axes are computed for **every** indicator by Statens Serum Institut's (SSI) aedseo package [2], the
+Both axes are computed for **every** indicator by Statens Serum Institut's (SSI) aedseo package [@aedseo2025], the
 *Automated and Early Detection of Seasonal Epidemic Onset and Burden Levels* method, published and evaluated across
 21 European countries. In that evaluation aedseo detected season onset earlier than the conventional Moving Epidemic
 Method (MEM) and its relatives (WHO-ACM, MSD), and graded intensity more consistently across seasons than all
-three [2]; and unlike MEM its bands are disease-specific and weight recent seasons, so an unusually high or low past
-season does not destabilise the onset threshold [1]. On the Status axis aedseo assigns each weekly indicator a
+three [@aedseo2025]; and unlike MEM its bands are disease-specific and weight recent seasons, so an unusually high or low past
+season does not destabilise the onset threshold [@ssi2024]. On the Status axis aedseo assigns each weekly indicator a
 five-level seasonal-burden grade (*very low, low, medium, high, very high*), shown as wording with a corresponding
 traffic-light colour dot; on the Trend axis aedseo's growth-rate model labels the indicator *increasing, stable,* or
 *decreasing*. The two axes are orthogonal (one measures level, the other change) and mirror aedseo's own separation
 of `seasonal_burden_levels` (intensity) from `seasonal_onset` (growth), the same split ERVISS/ECDC use when they
-publish intensity and trend independently [4].
+publish intensity and trend independently [@erviss].
 
 For each pathogen the dashboard additionally flags whether it is **in season** (for a pathogen that circulates
 year-round, **in a wave**; see *Waves*). This draws on both axes for two indicators at once: a community-spread
@@ -24,8 +24,8 @@ stream and a health-system-load stream must each independently cross the elevate
 Trend, and the flag remains on while the resulting runs overlap.
 
 Every week is graded **as of that week**, from the data available up to it, so a past week reads as it would have at
-the time. The method follows SSI's integrated-surveillance approach [1], implemented through SSI's own aedseo
-software [2] (build {{method.build}}). The key parameters are `n_peak` = {{method.n_peak}}, `conf_levels` =
+the time. The method follows SSI's integrated-surveillance approach [@ssi2024], implemented through SSI's own aedseo
+software [@aedseo2025] (build {{method.build}}). The key parameters are `n_peak` = {{method.n_peak}}, `conf_levels` =
 {{method.conf_levels}}, and an ISO-week {{surveillance.year_start_week}} → {{surveillance.year_end_week}}
 **surveillance year** (the annual window defined under *Season and season onset*; "in season" is reserved for a
 pathogen's active phase within that year).
@@ -69,7 +69,7 @@ above zero (growth that is both positive and statistically significant), *decrea
 zero, and *stable* otherwise. The Trend tile therefore shows that interval rather than the point estimate, since the
 interval alone decides the label. An off-season week, or a window with too few weeks of data, can legitimately
 return a non-estimable growth; this is shown as **"Inconclusive"**, not an error. The growth rate is a standard early
-epidemic indicator, the quantity that links the speed of spread to the reproductive number [3].
+epidemic indicator, the quantity that links the speed of spread to the reproductive number [@wallinga2007].
 
 <!-- section: seasons -->
 ## Season and season onset
@@ -82,10 +82,10 @@ a pathogen that circulates year-round is shaded as discrete waves instead (see *
 {{> phase_patterns}}
 
 Onset is declared only on a conjunction, not on a level crossing alone and not on growth alone: the start of a
-**season**, or of a **wave**. For a single indicator the onset flag is aedseo's `seasonal_onset_alarm` [2], which
+**season**, or of a **wave**. For a single indicator the onset flag is aedseo's `seasonal_onset_alarm` [@aedseo2025], which
 requires both that the average over its {{method.window_weeks}}-week window is at or above the disease threshold
 (the burden floor) and that its growth rate is significantly positive. At the pathogen level, following SSI's joint
-use of laboratory-confirmed cases and admissions [1], the flag requires a **community-spread stream** and a
+use of laboratory-confirmed cases and admissions [@ssi2024], the flag requires a **community-spread stream** and a
 **health-system-load stream** to be in season together, the same two-stream AND in both modes. Each stream onsets on
 its own elevated-and-rising crossing, and the shared band is where their two in-season runs overlap, not a
 week-by-week re-test that both are still rising, so a stream that onset earlier and is now plateauing still counts
@@ -109,7 +109,7 @@ The two streams used for each pathogen (shared by the season and wave rollups) a
 A pathogen that circulates year-round with no clean off-season trough fits the single bounded-season model poorly:
 its activity sits above the low-burden floor most of the year, so an above-floor onset run would shade almost the
 whole year as "in season", which marks "the pathogen is present", not a season. This mirrors SSI's own practice: its
-dashboard-method document [1] states that COVID-19 is "followed as a virus that can cause waves of infection
+dashboard-method document [@ssi2024] states that COVID-19 is "followed as a virus that can cause waves of infection
 year-round".
 
 For such a pathogen the dashboard shades discrete **waves** instead. aedseo's
@@ -160,10 +160,4 @@ value but fitted as a gap, so a non-detection's zero doesn't read as a fall and 
 <!-- section: references -->
 ## References
 
-1. Statens Serum Institut, *Begrebsafklaring for integreret overvågning af luftvejsinfektioner* (December 2024).
-2. aedseo: *A method for robust estimation of seasonal onset and intensity in respiratory surveillance data:
-   evaluated using data from 21 European countries* (medRxiv, 2025), <https://doi.org/10.1101/2025.11.18.25340240>.
-   CRAN package: <https://cran.r-project.org/package=aedseo>; source: <https://github.com/ssi-dk/aedseo>.
-3. Wallinga J. & Lipsitch M. (2007), *How generation intervals shape the relationship between growth rates and
-   reproductive numbers*, Proc. R. Soc. B 274:599–604. <https://royalsocietypublishing.org/doi/10.1098/rspb.2006.3754>
-4. European Respiratory Virus Surveillance Summary (ECDC / WHO-Europe). <https://erviss.org/>
+{{> references}}

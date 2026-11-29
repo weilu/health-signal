@@ -1,0 +1,17 @@
+# The library's sources, cited from its method text as [@key]. A page numbers the sources it cites in order of first
+# use and lists them where it places {{> references}}. An entry is one text, or one per language (English the
+# fallback).
+ssi2024:
+  en: "Statens Serum Institut, *Begrebsafklaring for integreret overvågning af luftvejsinfektioner* (December 2024)."
+  el: "Statens Serum Institut, *Begrebsafklaring for integreret overvågning af luftvejsinfektioner* (Δεκέμβριος 2024)."
+aedseo2025:
+  en: "aedseo: *A method for robust estimation of seasonal onset and intensity in respiratory surveillance data: evaluated using data from 21 European countries* (medRxiv, 2025), <https://doi.org/10.1101/2025.11.18.25340240>. CRAN package: <https://cran.r-project.org/package=aedseo>; source: <https://github.com/ssi-dk/aedseo>."
+  el: "aedseo: *A method for robust estimation of seasonal onset and intensity in respiratory surveillance data: evaluated using data from 21 European countries* (medRxiv, 2025), <https://doi.org/10.1101/2025.11.18.25340240>. Πακέτο CRAN: <https://cran.r-project.org/package=aedseo>· κώδικας: <https://github.com/ssi-dk/aedseo>."
+wallinga2007: "Wallinga J. & Lipsitch M. (2007), *How generation intervals shape the relationship between growth rates and reproductive numbers*, Proc. R. Soc. B 274:599–604. <https://royalsocietypublishing.org/doi/10.1098/rspb.2006.3754>"
+erviss: "European Respiratory Virus Surveillance Summary (ECDC / WHO-Europe). <https://erviss.org/>"
+erviss_mem: "European Respiratory Virus Surveillance Summary (ECDC / WHO-Europe), Methods: MEM thresholds. <https://erviss.org/>"
+vega2013: "Vega T, Lozano JE, Meerhoff T, et al. *Influenza surveillance in Europe: establishing epidemic thresholds by the moving epidemic method.* Influenza Other Respir Viruses. 2013;7(4):546–58. <https://doi.org/10.1111/j.1750-2659.2012.00422.x>"
+vega2015: "Vega T, Lozano JE, Meerhoff T, et al. *Influenza surveillance in Europe: comparing intensity levels calculated using the moving epidemic method.* Influenza Other Respir Viruses. 2015;9(5):234–46. <https://doi.org/10.1111/irv.12330>"
+mem_package:
+  en: "Lozano JE. *mem: The Moving Epidemic Method* (R package). <https://cran.r-project.org/package=mem>"
+  el: "Lozano JE. *mem: The Moving Epidemic Method* (πακέτο R). <https://cran.r-project.org/package=mem>"

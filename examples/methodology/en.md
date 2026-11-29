@@ -40,7 +40,7 @@ For COVID-19 the wave-boundary parameters were tuned on the Greek COVID series t
 ## For expert review
 
 The overall approach should be reviewed by EODY and surveillance experts. The method is established by SSI's
-aedseo [2], so the dashboard does not wait on their input, but the following points are flagged for their
+aedseo [@aedseo2025], so the dashboard does not wait on their input, but the following points are flagged for their
 attention.
 
 1. **Pathogen framing.**
