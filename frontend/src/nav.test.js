@@ -18,7 +18,7 @@ describe('activePage', () => {
     expect(activePage(targets, '/Influenza/Hospital/')?.page.id).toBe('f2')
   })
   it('is null off the configured pages', () => {
-    expect(activePage(targets, '/config')).toBeNull()
+    expect(activePage(targets, '/methodology')).toBeNull()
     expect(activePage(targets, '/nowhere')).toBeNull()
   })
 })
