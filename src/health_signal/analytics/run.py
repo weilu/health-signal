@@ -140,9 +140,9 @@ def _mem_part(config, version, chosen, stores, profiles):
     settings = [(method, setting, str(value)) for setting, value in {
         "season_start_week": mem.season_start_week, "seasons": mem.seasons,
         "min_seasons": config.analytics.min_seasons, "package_version": version}.items()]
-    # Which values are stand-ins decides what MEM sees as missing; it has no exposure model, so denominators don't.
-    feed_settings = {feed: settings + sorted((method, "censored_quality", q) for q in profiles[feed].censored_qualities)
-                     for feed in stores}
+    # MEM has no exposure model, but the profile's rules still decide what it sees as missing: a stand-in value, or a
+    # week without its denominator, is a gap to it.
+    feed_settings = {feed: settings + _modelling_rules(method, profiles[feed]) for feed in stores}
     options = dict(start_week=mem.season_start_week, seasons=mem.seasons, min_seasons=config.analytics.min_seasons)
     jobs = []
     for s in chosen:
@@ -169,10 +169,11 @@ def _assess(config: Config, full: bool | str, jobs: int, backends: dict[str, Cal
                            f"rows at a selectable location; check the feed's dir"
                            + "".join(f"\n  {w}" for w in warnings))
     stores = {f.id: FeedStore(f.assessments, profiles[f.id], full=full) for f in config.data.feeds if f.assessments}
-    feed_settings = {feed: [] for feed in stores}
+    # One method recomputed: only it is loaded, checked and graded; the others' tables and settings stand as read.
+    feed_settings = {feed: store.kept_settings() for feed, store in stores.items()}
     jobs_to_run: list[tuple[Callable, _Job]] = []
     made: dict[str, object] = {}   # this process's backend per method, made once: each loads its R packages
-    for method in config.analytics.methods:
+    for method in [full] if isinstance(full, str) else config.analytics.methods:
         if method not in backends:
             raise RuntimeError(f"no backend for method {method!r}")
         factory = backends[method]

@@ -153,6 +153,10 @@ class FeedStore:
             if self._settings is not None:
                 self._settings = {row for row in self._settings if row[0] != full}
 
+    def kept_settings(self) -> list[tuple[str, str, str]]:
+        """The other methods' recorded settings when one method is recomputed: written back as they were read."""
+        return sorted(self._settings or ()) if isinstance(self.full, str) else []
+
     def _recomputes(self, method: str | None) -> bool:
         return self.full is True or (method is not None and self.full == method)
 
