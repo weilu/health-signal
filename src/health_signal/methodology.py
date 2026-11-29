@@ -238,7 +238,7 @@ def _in_maths(text: str, where: str, values: dict[str, str]) -> str:
             if "." in placeholder.group(2):
                 raise ValueError(f"{where}: unknown placeholder {match.group(0)}")
             return match.group(0)
-        return values[placeholder.group(2)].strip("`").removeprefix("hs:").split("|")[0]
+        return values[placeholder.group(2)].strip("`").removeprefix("hs:").split("¦")[0]
     filled = _PLACEHOLDER.sub(bare, text)
     if leftover := _DOTTED.search(filled):
         raise ValueError(f"{where}: malformed placeholder {leftover.group(0)}")
@@ -255,10 +255,11 @@ def _label(key: str) -> str:
 
 def _graded(configured, recorded: list[str] | None, show=str) -> str:
     """A setting as the served grades were made with it. Where they used another value than the config now says, the
-    marker carries both, `hs:<used>|<configured>`, so the page shows the value behind the grades and flags the change."""
+    marker carries both, `hs:<used>¦<configured>`, so the page shows the value behind the grades and flags the change.
+    "¦", not "|": a table cell splits on a bare pipe, even inside code."""
     if not recorded or recorded == [str(configured)]:
         return f"`hs:{show(configured)}`"
-    return f"`hs:{', '.join(show(v) for v in recorded)}|{show(configured)}`"
+    return f"`hs:{', '.join(show(v) for v in recorded)}¦{show(configured)}`"
 
 
 def placeholder_values(config: Config, method: str = "aedseo") -> dict[str, str]:

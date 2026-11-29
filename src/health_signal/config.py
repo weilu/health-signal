@@ -468,7 +468,7 @@ class Config(BaseModel):
                 if panel.query is None or panel.series_by is not None:
                     raise ValueError(f"{where}: {role} panel {ref!r} must show a single series")
                 allow = self.method_panels(entry.method)
-                if allow is not None and f"{entry.pathogen}/{ref}" not in allow:
+                if allow is not None and not self._grades_series_of(allow, panel):
                     raise ValueError(f"{where}: {entry.method} doesn't grade its {role} panel {ref!r} "
                                      f"(analytics.{entry.method}.panels)")
                 if panel.query.feed not in assessed:
@@ -477,6 +477,12 @@ class Config(BaseModel):
         if self.analytics.phase_streams and not (self.data and self.data.phases and self.data.phase_streams):
             raise ValueError("analytics.phase_streams writes data.phases and data.phase_streams; set both")
         return self
+
+    def _grades_series_of(self, allow: set[str], panel: Panel) -> bool:
+        # Grading is per series: any listed panel showing the same series makes this one graded too.
+        key = self._canonical_query(panel.query)
+        listed = (self.panel(*ref.split("/", 1)) for ref in allow)
+        return any(p is not None and p.query is not None and self._canonical_query(p.query) == key for p in listed)
 
     def method_panels(self, method: str) -> set[str] | None:
         panels = getattr(self.analytics, method).panels
@@ -522,14 +528,19 @@ class Config(BaseModel):
                            for x in page.panels]}
 
     def _grading(self, target: Target, panel: Panel, key: tuple | None, shared: dict[tuple, list[str]],
-                 refs: dict[tuple, set[str]]) -> list[str]:
+                 refs: dict[tuple, set[str]]) -> list[str] | None:
         # The methods that grade this panel's series, so the browser can say "not graded with" rather than show another's
         # grade. Per series, as assess grades: listed on one tab, a series is graded on every tab showing it, and it's
         # graded in waves only if every tab showing it is a wave pathogen's.
         if panel.type == "phase":   # the methods with a season or wave for this pathogen
+            if not self.analytics.phase_streams:
+                return None   # another producer's phase tables: what they serve decides, not this config
             phased = {e.method for e in self.analytics.phase_streams if e.pathogen == target.id}
             return [m for m in self.analytics.methods if m in phased]
         if key is None or panel.series_by is not None:
+            return []
+        feed = next(f for f in self.data.feeds if f.id == key[0])
+        if not feed.assessments:   # nothing grades it: the summary lists it as not graded, from its data
             return []
         waves = all(t in self.analytics.wave_pathogens for t in shared[key])
         return [m for m in self.analytics.methods

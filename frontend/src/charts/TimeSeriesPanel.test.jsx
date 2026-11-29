@@ -141,6 +141,14 @@ describe('TimeSeriesPanel lines a reader can turn on and off', () => {
     fireEvent.click(chips[0])
     await vi.waitFor(() => expect([...charted.at(-1).hidden]).toEqual([]))
   })
+
+  it('keeps a split chart with one line in range on its toggles, so a line set off stays off', async () => {
+    fetchConfig.mockResolvedValue({ methods: METHOD })
+    fetchData.mockResolvedValue([row('18-24', 5)])
+    renderPanel({ value: 'Greece' }, SPLIT)
+    expect(await screen.findByRole('button', { pressed: false })).toBeTruthy()
+    expect([...charted.at(-1).hidden]).toEqual(['18-24'])
+  })
 })
 
 describe('TimeSeriesPanel sites', () => {
@@ -156,6 +164,15 @@ describe('TimeSeriesPanel sites', () => {
     await vi.waitFor(() => expect(charted.at(-1)?.series.map((s) => s.label)).toEqual(['Larissa', 'Volos']))
     expect(screen.queryByText('level.low')).toBeNull()
     expect(screen.queryByText('assessment.ambiguous')).toBeNull()
+  })
+
+  it('gives each site a toggle', async () => {
+    fetchConfig.mockResolvedValue({ methods: METHOD })
+    fetchData.mockResolvedValue([row('Larissa', 5), row('Volos', 7)])
+    fetchAssessments.mockResolvedValue([])
+    fetchThresholds.mockResolvedValue([])
+    renderPanel({ value: 'Thessaly' }, SITED)
+    expect(await screen.findAllByRole('button', { pressed: true })).toHaveLength(2)
   })
 
   it("keeps a single site's tiles", async () => {

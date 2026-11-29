@@ -49,8 +49,10 @@ export function TimeSeriesChart({ periods, series, unit, bands = [], levels = []
     return Math.ceil(Math.max(...visible.map((s) => ctx.measureText(s.label).width))) + 12
   }, [labelled, labelFont, visible])
   const log = scale === 'log'
-  // A zero (e.g. a non-detect's stand-in) has no place on a log axis: a gap in the line, marked at the floor.
-  const floor = log ? series.flatMap((s, i) => s.values.flatMap((v, j) => (v != null && v <= 0 ? [[i, j]] : []))) : []
+  // A zero (e.g. a non-detect's stand-in) has no place on a log axis: a gap in the line, marked at the floor; not for a
+  // line the reader turned off. Indexed by the full series, as the colours are.
+  const floor = log ? series.flatMap((s, i) => (hidden?.has(s.key) ? []
+    : s.values.flatMap((v, j) => (v != null && v <= 0 ? [[i, j]] : [])))) : []
   // One line has nothing to tell apart, so it's drawn in ink like the text, with a dot at each reported week sized
   // to the room it gets; several take the palette, dotted only where a week stands alone (always, at full size).
   const single = series.length === 1

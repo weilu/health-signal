@@ -23,3 +23,10 @@ it("names MEM's rising trend as the dashboard's increasing, with its arrow", () 
   expect(screen.getByText('Increasing')).toBeTruthy()
   expect(container.querySelector('[data-mark="up"]')).toBeTruthy()
 })
+
+it('says only "Not assessed" when the week is above baseline, as after a missing week', () => {
+  render(<StatusTrendTiles pick={pick({ level: 'medium', trend: 'not_assessed' })} method={MEM} />)
+  expect(screen.getByText('Not assessed')).toBeTruthy()
+  expect(screen.queryByText(/below MEM's epidemic threshold/)).toBeNull()
+  expect(screen.queryByText('MEM assesses trend only during an epidemic')).toBeNull()
+})

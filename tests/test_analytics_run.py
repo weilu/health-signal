@@ -342,6 +342,21 @@ def test_a_changed_modelling_rule_in_the_feed_profile_needs_a_full_run(tmp_path,
         assess(_config(tmp_path, streams=False, extension=extension), backend=FakeBackend)
 
 
+@pytest.mark.parametrize("extension, setting", [
+    ({"count_units": ["per_100k"]}, "mem.count_unit"),
+    ({"denominators": [{"rate": "ILIconsultationrate", "denominator": "SARIrate", "per": 1000}]}, "mem.denominator"),
+])
+def test_a_changed_modelling_rule_needs_a_full_run_for_mem_too(tmp_path, extension, setting):
+    # MEM has no exposure model, but a week without its denominator is missing to it, so the rules shape its input.
+    mem_only = {"methods": ["mem"]}
+    cfg = _config(tmp_path, streams=False, analytics=mem_only)
+    changed = _config(tmp_path, streams=False, analytics=mem_only, extension=extension)
+    _long_feed(tmp_path)   # after the configs, which write a short feed of their own
+    assess(cfg, backend={"mem": FakeMem})
+    with pytest.raises(SettingsChanged, match=setting):
+        assess(changed, backend={"mem": FakeMem})
+
+
 def test_a_second_run_on_the_same_tables_stops_rather_than_share_their_checkpoints(tmp_path):
     cfg = _config(tmp_path, streams=False)
     with lock_assessments([tmp_path / "a"]):   # as a run in progress holds them
@@ -407,6 +422,26 @@ def test_full_for_one_method_keeps_the_others_rows(tmp_path):
         assess(changed, backend=_BOTH)
     assert assess(changed, full=True, method="mem", backend=_BOTH).weeks == 200   # MEM's 2 x 100 weeks, no aedseo
     assert [r for r in AssessmentSource(tmp_path / "a", ERVISS).assessments() if r.method == "aedseo"] == aedseo
+
+
+def test_full_for_one_method_runs_only_that_method(tmp_path):
+    # It neither loads nor checks the others, nor grades their new weeks: their tables and settings stay as read.
+    cfg = _config(tmp_path, analytics={"methods": ["aedseo", "mem"]})
+    _long_feed(tmp_path)
+    assess(cfg, backend=_BOTH)
+    before = sorted((r.location, r.period, r.indicator, r.level) for r in AssessmentSource(tmp_path / "a", ERVISS).assessments()
+                    if r.method == "aedseo")
+    recorded = {line for line in (tmp_path / "a" / "assessed_with.csv").read_text().splitlines() if line.startswith("aedseo,")}
+    _long_feed(tmp_path, n=101)   # a new week aedseo hasn't graded
+
+    def unavailable():
+        raise AssertionError("aedseo's backend was built")
+
+    assess(cfg, full=True, method="mem", backend={"aedseo": unavailable, "mem": FakeMem})
+    after = sorted((r.location, r.period, r.indicator, r.level) for r in AssessmentSource(tmp_path / "a", ERVISS).assessments()
+                   if r.method == "aedseo")
+    assert after == before
+    assert recorded <= set((tmp_path / "a" / "assessed_with.csv").read_text().splitlines())
 
 
 def _wave_only_series():
