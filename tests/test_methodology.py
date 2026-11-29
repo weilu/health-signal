@@ -155,9 +155,11 @@ def test_the_library_text_loads_for_each_language_it_ships(tmp_path):
     assert pages["el"]["markdown"] != pages["en"]["markdown"]
 
 
-def test_the_greece_example_methodology_loads_in_every_language():
-    pages = load_methodology(load_config("examples/greece.dashboard.yaml"))
-    for language, heading in [("en", "## Overview"), ("el", "## Επισκόπηση")]:
+@pytest.mark.parametrize("method", ["aedseo", "mem"])
+def test_the_greece_example_methodology_loads_for_each_method_in_every_language(method):
+    # The example grades with both: its page is shared, and each method's part fills the slot.
+    pages = load_methodology(load_config("examples/greece.dashboard.yaml"), method)
+    for language, heading in [("en", "### Overview"), ("el", "### Επισκόπηση")]:
         md = pages[language]["markdown"]
         assert "```hs-block\nstreams\n```" in md and heading in md
 
