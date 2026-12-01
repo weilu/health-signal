@@ -63,6 +63,12 @@ it('leaves a below-detection week out of a log line but marks it at the floor', 
   expect(drawn.at(-1).plugins.floorMarkers.points).toEqual([[0, 1]])
 })
 
+it("marks no floor for a line the reader turned off, keeping the others' places", () => {
+  render(<TimeSeriesChart periods={['2025-W01', '2025-W02']} unit="copies" scale="log" hidden={new Set(['a'])}
+                          series={[{ key: 'a', label: 'a', values: [0, 1e10] }, { key: 'b', label: 'b', values: [2e10, 0] }]} />)
+  expect(drawn.at(-1).plugins.floorMarkers.points).toEqual([[1, 1]])
+})
+
 it('keeps a linear chart as it was', () => {
   render(<TimeSeriesChart periods={['2025-W01', '2025-W02']} series={[{ label: 'x', values: [0, 3] }]} unit="count" />)
   expect(drawn.at(-1).scales.y.type).toBe('linear')

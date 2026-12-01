@@ -7,23 +7,29 @@ import { useTranslation } from 'react-i18next'
 import { fetchAssessments, fetchData, fetchThresholds } from '../api.js'
 import { activeWeeks, bandsFor, combinedState, ofSeries, pickInRange, plottedSeries, singleSeries } from '../assessments.js'
 import { useMethod } from '../useMethod.js'
-import { StatusTrendTiles, TileGrid } from './StatusTrendTiles.jsx'
+import { StatusTrendTiles, TileGrid, TileMessage } from './StatusTrendTiles.jsx'
 import { ResourceBoundary } from '../ResourceBoundary.jsx'
 import { toChartModel } from '../series.js'
 import { chartSubtitle, chartTitle, panelLabel, seriesLabel, weekStamp } from '../labels.js'
 import { panelParams } from '../filters.js'
 import { SeriesTable } from './SeriesTable.jsx'
 import { TimeSeriesChart, useChartPalette } from './TimeSeriesChart.jsx'
+import { SeriesToggles } from './SeriesToggles.jsx'
 
 export function TimeSeriesPanel({ panel, target, location, range, latest }) {
   const { t } = useTranslation()
   const palette = useChartPalette()
   const method = useMethod()
   const [asTable, setAsTable] = useState(false)
+  // The lines the reader turned on or off, by key; any other line, including one new to a wider range, starts as the
+  // config says (all shown, or series_shown).
+  const [choices, setChoices] = useState({})
   const params = panelParams(panel.query, location?.value, range)
   const query = useQuery({ queryKey: ['data', params], queryFn: () => fetchData(params) })
-  // Tiles describe one series, so panels split into several lines get none.
-  const single = !panel.series_by && !!method
+  // Tiles describe one series, so panels split into several lines get none; nor does a panel the selected method
+  // doesn't grade, which says so rather than show another method's grade.
+  const graded = !panel.methods || panel.methods.includes(method?.name)
+  const single = !panel.series_by && !!method && graded
   // Over the whole history, so the range only re-picks a row; the summary builds the same key and shares the cache.
   const aParams = { ...panelParams(panel.query, location?.value), method: method?.name }
   const assessed = useQuery({ queryKey: ['assessments', aParams], queryFn: () => fetchAssessments(aParams), enabled: single })
@@ -74,16 +80,27 @@ export function TimeSeriesPanel({ panel, target, location, range, latest }) {
           }
           const series = model.series.map((s) => ({ ...s, label: panel.series_by ? seriesLabel(t, panel.series_by, s.key) : title }))
           const unit = t(`unit.${model.unit}`, { defaultValue: model.unit })
-          return asTable
-            ? <SeriesTable periods={model.periods} series={series} unit={unit} />
-            : <TimeSeriesChart periods={model.periods} series={series} unit={unit} scale={panel.y_scale} {...chartExtras} />
+          if (asTable) return <SeriesTable periods={model.periods} series={series} unit={unit} />
+          // A split chart keeps its toggles even with one line in range, so a line set off stays off.
+          if (!panel.series_by) return <TimeSeriesChart periods={model.periods} series={series} unit={unit} scale={panel.y_scale} {...chartExtras} />
+          const startsHidden = (key) => !!panel.series_shown && !panel.series_shown.includes(key)
+          const hidden = new Set(series.map((s) => s.key).filter((key) => choices[key] ?? startsHidden(key)))
+          const toggle = (key) => setChoices({ ...choices, [key]: !hidden.has(key) })
+          return (
+            <>
+              <SeriesToggles series={series} colours={palette} hidden={hidden} onToggle={toggle} />
+              <TimeSeriesChart periods={model.periods} series={series} unit={unit} scale={panel.y_scale} hidden={hidden} {...chartExtras} />
+            </>
+          )
         }}
       </ResourceBoundary>
     </Paper>
   )
   if (lookups === 'unauth') return <Navigate to="/login" replace />
   // A failed lookup must not read as "never assessed"; an ambiguous one leaves the chart's own warning to explain.
-  const tiles = lookups === 'error' ? <Alert severity="warning">{t('assessment.unavailable')}</Alert>
+  const methodName = method && t(`methods.${method.name}.name`, { defaultValue: method.name })
+  const tiles = !panel.series_by && method && !graded ? <TileMessage text={t('assessment.notGradedWith', { method: methodName })} />
+    : lookups === 'error' ? <Alert severity="warning">{t('assessment.unavailable')}</Alert>
     : pick?.ambiguous ? <Alert severity="info">{t('assessment.ambiguous')}</Alert>
     : pick && <StatusTrendTiles pick={pick} method={method} />
   return <TileGrid card={card} tiles={tiles} />

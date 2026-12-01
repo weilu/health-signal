@@ -27,6 +27,7 @@ const BLOCKS = {
                      { kind: 'constant' }],
   phase_patterns: [{ target: 'SARS-CoV-2', pattern: 'waves' }],
   levels: { method: 'aedseo' },
+  selected_method: { method: 'mem' },
 }
 
 function renderBlock(name, lang = 'en') {
@@ -71,4 +72,11 @@ it("follows the reader's language", async () => {
   await screen.findByText('Attica')
   await act(async () => setLocale('el'))
   expect(await screen.findAllByText('Δεν έχει οριστεί')).toHaveLength(2)
+})
+
+it('names the method its part describes in a plain sentence, not a box of settings', async () => {
+  const { container } = renderBlock('selected_method')
+  await act(() => setLocale('en'))
+  expect(await screen.findByText(/describes MEM, the method selected in the header/)).toBeTruthy()
+  expect(container.querySelector('.MuiTypography-caption')).toBeNull()
 })

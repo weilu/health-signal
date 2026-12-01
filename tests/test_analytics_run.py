@@ -1,14 +1,17 @@
 import math
+import shutil
 
 import pytest
 
 from health_signal.analytics import assess
 from health_signal.analytics.backend import BackendError
-from health_signal.analytics.store import SettingsChanged, lock_assessments
+from health_signal.analytics.store import CHECKPOINT_DIR, SettingsChanged, lock_assessments
 from health_signal.assessments import AssessmentSource, PhaseSource, PhaseStreamSource
-from health_signal.config import Config
+from health_signal.config import Config, PhaseStreamsEntry
 from health_signal.profile import ERVISS
-from analytics_support import (ERVISS_HEADER, FakeBackend, FlakyBackend, NeverFitsBackend, RecordingBackend,
+from health_signal.analytics.run import graded_series
+from health_signal.analytics.series import Series
+from analytics_support import (ERVISS_HEADER, FakeBackend, FakeMem, FlakyBackend, NeverFitsBackend, RecordingBackend,
                                erviss_rows, write_feed)
 
 
@@ -340,6 +343,21 @@ def test_a_changed_modelling_rule_in_the_feed_profile_needs_a_full_run(tmp_path,
         assess(_config(tmp_path, streams=False, extension=extension), backend=FakeBackend)
 
 
+@pytest.mark.parametrize("extension, setting", [
+    ({"count_units": ["per_100k"]}, "mem.count_unit"),
+    ({"denominators": [{"rate": "ILIconsultationrate", "denominator": "SARIrate", "per": 1000}]}, "mem.denominator"),
+])
+def test_a_changed_modelling_rule_needs_a_full_run_for_mem_too(tmp_path, extension, setting):
+    # MEM has no exposure model, but a week without its denominator is missing to it, so the rules shape its input.
+    mem_only = {"methods": ["mem"]}
+    cfg = _config(tmp_path, streams=False, analytics=mem_only)
+    changed = _config(tmp_path, streams=False, analytics=mem_only, extension=extension)
+    _long_feed(tmp_path)   # after the configs, which write a short feed of their own
+    assess(cfg, backend={"mem": FakeMem})
+    with pytest.raises(SettingsChanged, match=setting):
+        assess(changed, backend={"mem": FakeMem})
+
+
 def test_a_second_run_on_the_same_tables_stops_rather_than_share_their_checkpoints(tmp_path):
     cfg = _config(tmp_path, streams=False)
     with lock_assessments([tmp_path / "a"]):   # as a run in progress holds them
@@ -366,3 +384,191 @@ def test_tables_phased_before_waves_started_only_on_their_own_alarm_need_a_full_
     settings.write_text("".join(line for line in settings.read_text().splitlines(keepends=True) if "wave_start" not in line))
     with pytest.raises(SettingsChanged, match="wave_start"):
         assess(cfg, backend=FakeBackend)
+
+
+_BOTH = {"aedseo": FakeBackend, "mem": FakeMem}
+
+
+def _methods(tmp_path):
+    return {r.method for r in AssessmentSource(tmp_path / "a", ERVISS).assessments()}
+
+
+def test_each_graded_method_writes_its_own_rows(tmp_path):
+    assess(_config(tmp_path, analytics={"methods": ["aedseo", "mem"]}), backend=_BOTH)
+    assert _methods(tmp_path) == {"aedseo", "mem"}
+
+
+def test_an_allowlist_grades_only_its_panels(tmp_path):
+    assess(_config(tmp_path, analytics={"methods": ["aedseo", "mem"], "mem": {"panels": ["Influenza/clinical/ili"]}}),
+           backend=_BOTH)
+    rows = AssessmentSource(tmp_path / "a", ERVISS).assessments()
+    assert {r.indicator for r in rows if r.method == "mem"} == {"ILIconsultationrate"}
+
+
+def _long_feed(tmp_path, n=100):
+    # Two seasons, so MEM has a complete past season to fit.
+    values = [5 + (i % 52) for i in range(n)]
+    write_feed(tmp_path / "c", erviss_rows("Greece", "ILIconsultationrate", "per_100k", values)
+               + erviss_rows("Greece", "SARIrate", "per_100k", values, survtype="SARI syndromic"))
+
+
+def test_full_for_one_method_keeps_the_others_rows(tmp_path):
+    cfg = _config(tmp_path, analytics={"methods": ["aedseo", "mem"]})
+    _long_feed(tmp_path)
+    assess(cfg, backend=_BOTH)
+    aedseo = [r for r in AssessmentSource(tmp_path / "a", ERVISS).assessments() if r.method == "aedseo"]
+    changed = _config(tmp_path, analytics={"methods": ["aedseo", "mem"], "mem": {"seasons": 4}})
+    _long_feed(tmp_path)
+    with pytest.raises(SettingsChanged, match="mem.seasons"):
+        assess(changed, backend=_BOTH)
+    assert assess(changed, full=True, method="mem", backend=_BOTH).weeks == 200   # MEM's 2 x 100 weeks, no aedseo
+    assert [r for r in AssessmentSource(tmp_path / "a", ERVISS).assessments() if r.method == "aedseo"] == aedseo
+
+
+def test_full_for_one_method_runs_only_that_method(tmp_path):
+    # It neither loads nor checks the others, nor grades their new weeks: their tables and settings stay as read.
+    cfg = _config(tmp_path, analytics={"methods": ["aedseo", "mem"]})
+    _long_feed(tmp_path)
+    assess(cfg, backend=_BOTH)
+    before = sorted((r.location, r.period, r.indicator, r.level) for r in AssessmentSource(tmp_path / "a", ERVISS).assessments()
+                    if r.method == "aedseo")
+    recorded = {line for line in (tmp_path / "a" / "assessed_with.csv").read_text().splitlines() if line.startswith("aedseo,")}
+    _long_feed(tmp_path, n=101)   # a new week aedseo hasn't graded
+
+    def unavailable():
+        raise AssertionError("aedseo's backend was built")
+
+    assess(cfg, full=True, method="mem", backend={"aedseo": unavailable, "mem": FakeMem})
+    after = sorted((r.location, r.period, r.indicator, r.level) for r in AssessmentSource(tmp_path / "a", ERVISS).assessments()
+                   if r.method == "aedseo")
+    assert after == before
+    assert recorded <= set((tmp_path / "a" / "assessed_with.csv").read_text().splitlines())
+
+
+def test_a_method_s_rebuild_starts_from_the_served_tables_not_an_interrupted_run(tmp_path):
+    # An interrupted full run's checkpoint holds only part of aedseo's series; a later MEM rebuild must keep the served,
+    # complete aedseo tables rather than publish that partial state.
+    cfg = _config(tmp_path, analytics={"methods": ["aedseo", "mem"]})
+    _long_feed(tmp_path)
+    assess(cfg, backend=_BOTH)
+    served = sorted((r.period, r.indicator, r.level) for r in AssessmentSource(tmp_path / "a", ERVISS).assessments()
+                    if r.method == "aedseo")
+    checkpoint = tmp_path / "a" / CHECKPOINT_DIR
+    shutil.copytree(tmp_path / "a", checkpoint, ignore=shutil.ignore_patterns(CHECKPOINT_DIR))
+    partial = checkpoint / "assessment.csv"
+    partial.write_text("".join(line for line in partial.read_text().splitlines(keepends=True) if "SARIrate" not in line))
+    assess(cfg, full=True, method="mem", backend=_BOTH)
+    assert sorted((r.period, r.indicator, r.level) for r in AssessmentSource(tmp_path / "a", ERVISS).assessments()
+                  if r.method == "aedseo") == served
+
+
+def _mem_feed(tmp_path, n, revised=None):
+    values = [5 + (i % 52) for i in range(n)]
+    if revised is not None:
+        values[revised] += 7
+    write_feed(tmp_path / "c", erviss_rows("Greece", "ILIconsultationrate", "per_100k", values)
+               + erviss_rows("Greece", "SARIrate", "per_100k", values, survtype="SARI syndromic"))
+
+
+def test_a_revised_past_season_stops_mem_rather_than_change_thresholds_mid_season(tmp_path):
+    # A season's thresholds stay fixed for it: new weeks fitted from revised history would mix two fits in one season.
+    cfg = _config(tmp_path, streams=False, analytics={"methods": ["mem"]})
+    _mem_feed(tmp_path, 200)
+    assess(cfg, backend={"mem": FakeMem})
+    _mem_feed(tmp_path, 201)   # a new week alone: carries on
+    assess(cfg, backend={"mem": FakeMem})
+    _mem_feed(tmp_path, 202, revised=60)   # and a week of an earlier season revised
+    with pytest.raises(SettingsChanged, match="season_history"):
+        assess(cfg, backend={"mem": FakeMem})
+    assert assess(cfg, full=True, method="mem", backend={"mem": FakeMem}).weeks > 0
+
+
+def _wave_only_series():
+    return Series("clinical", {"SARS-CoV-2"}, "Greece", "ILIconsultationrate", {}, "per_100k", [], [], "incidence",
+                  panels={"SARS-CoV-2/clinical/ili"})
+
+
+def test_a_method_without_phases_leaves_out_series_graded_in_waves(tmp_path):
+    cfg = _config(tmp_path, covid_too=True, analytics={"methods": ["aedseo", "mem"]})
+    assert graded_series(cfg, "mem", [_wave_only_series()]) == []
+    assert graded_series(cfg, "aedseo", [_wave_only_series()]) != []
+
+
+def test_listing_a_series_graded_in_waves_stops_a_method_without_phases(tmp_path):
+    cfg = _config(tmp_path, covid_too=True,
+                  analytics={"methods": ["aedseo", "mem"], "mem": {"panels": ["SARS-CoV-2/clinical/ili"]}})
+    with pytest.raises(ValueError, match="waves"):
+        graded_series(cfg, "mem", [_wave_only_series()])
+
+
+def test_a_serial_run_builds_one_backend_per_method(tmp_path):
+    built = []
+
+    class Counted(FakeBackend):
+        def __init__(self):
+            built.append("aedseo")
+
+    assess(_config(tmp_path), backend=Counted)
+    assert built == ["aedseo"]   # it reads the version and fits every series: R's packages load once
+
+
+def test_mem_phases_a_pathogen_from_its_two_streams(tmp_path):
+    entry = {"pathogen": "Influenza", "location": "Greece", "method": "mem",
+             "streams": {"cases": "clinical/ili", "admissions": "clinical/sari"}}
+    cfg = _config(tmp_path, analytics={"methods": ["aedseo", "mem"]})
+    cfg = cfg.model_copy(update={"analytics": cfg.analytics.model_copy(
+        update={"phase_streams": [*cfg.analytics.phase_streams, PhaseStreamsEntry(**entry)]})})
+    _long_feed(tmp_path)
+    assess(cfg, backend=_BOTH)
+    phases = PhaseSource(tmp_path / "phase.csv").phases()
+    assert {p.method for p in phases} == {"aedseo", "mem"}
+    assert {p.phase for p in phases if p.method == "mem"} <= {"in_season", "out_of_season"}
+
+
+def _sari_revised_feed(tmp_path, n, revised):
+    values = [5 + (i % 52) for i in range(n)]
+    sari = list(values)
+    sari[revised] += 7
+    write_feed(tmp_path / "c", erviss_rows("Greece", "ILIconsultationrate", "per_100k", values)
+               + erviss_rows("Greece", "SARIrate", "per_100k", sari, survtype="SARI syndromic"))
+
+
+def test_a_series_left_out_of_mem_for_a_run_keeps_its_season_fingerprint(tmp_path):
+    # Its rows stay while it's left out, so restoring it must still catch a revision to the history behind them.
+    both = _config(tmp_path, streams=False, analytics={"methods": ["mem"]})
+    narrowed = _config(tmp_path, streams=False, analytics={"methods": ["mem"], "mem": {"panels": ["Influenza/clinical/ili"]}})
+    _mem_feed(tmp_path, 200)
+    assess(both, backend={"mem": FakeMem})
+    _mem_feed(tmp_path, 201)
+    assess(narrowed, backend={"mem": FakeMem})
+    _sari_revised_feed(tmp_path, 202, revised=60)
+    with pytest.raises(SettingsChanged, match="SARIrate"):
+        assess(both, backend={"mem": FakeMem})
+
+
+def test_extending_a_season_into_the_next_still_checks_the_one_it_extends(tmp_path):
+    # Feed ends 2024-W37, in the season starting 2023-W40; the next run grades W38-W39 of it, then the new season.
+    cfg = _config(tmp_path, streams=False, analytics={"methods": ["mem"]})
+    _mem_feed(tmp_path, 193)
+    assess(cfg, backend={"mem": FakeMem})
+    _mem_feed(tmp_path, 197, revised=60)
+    with pytest.raises(SettingsChanged, match="season_history"):
+        assess(cfg, backend={"mem": FakeMem})
+
+
+def test_a_mem_rebuild_isnt_blocked_by_aedseo_s_season_window(tmp_path):
+    cfg = _config(tmp_path, streams=False, year_start_week=1, analytics={"methods": ["aedseo", "mem"]})
+    _long_feed(tmp_path)
+    assert assess(cfg, full=True, method="mem", backend={"mem": FakeMem}).weeks == 200
+
+
+def test_a_method_dropped_for_a_run_keeps_its_recorded_settings(tmp_path):
+    # Its rows stay served, so their provenance stays too, and re-enabling it unchanged carries on.
+    both = _config(tmp_path, analytics={"methods": ["aedseo", "mem"]})
+    _long_feed(tmp_path)
+    assess(both, backend=_BOTH)
+    recorded = {line for line in (tmp_path / "a" / "assessed_with.csv").read_text().splitlines() if line.startswith("mem,")}
+    assess(_config(tmp_path, analytics={"methods": ["aedseo"]}), backend=_BOTH)
+    assert recorded <= set((tmp_path / "a" / "assessed_with.csv").read_text().splitlines())
+    _long_feed(tmp_path)
+    assess(both, backend=_BOTH)
