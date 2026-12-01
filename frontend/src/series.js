@@ -58,6 +58,12 @@ export function endLabelsFit(ys, minGap) {
   return sorted.every((y, i) => i === 0 || y - sorted[i - 1] >= minGap)
 }
 
+// A level's name inside its band, or none: a season only weeks long at a multi-year view is too narrow for its
+// names, which would spill past its edge into the next season's, or off the chart.
+export function bandLabelFits(bandWidth, bandHeight, textWidth, inset, minHeight) {
+  return bandHeight >= minHeight && textWidth + 2 * inset <= bandWidth
+}
+
 // A dot's radius for the room each week gets (px between neighbours): full at a year's view, smaller as weeks
 // close up, none once they'd bead the line.
 export function dotRadius(spacing) {

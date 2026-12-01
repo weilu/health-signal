@@ -148,8 +148,9 @@ class Page(BaseModel):
 
 
 class Target(BaseModel):
-    # A surveillance subject: once it has panels, its id is a pathogen registry key, so tabs, phases and tiles share
-    # one key. Until then (a tab announced before its data, like AMR) any id that is its own URL segment will do.
+    # A surveillance subject, usually a pathogen registry key, so tabs, phases and tiles share one key. A tab that isn't
+    # one shows only syndromic series (illness of any cause, like ILI), or nothing yet (AMR, announced before its data);
+    # its id need only be its own URL segment.
     model_config = ConfigDict(extra="forbid")
     id: str
     pages: list[Page] = Field(default_factory=list)
@@ -160,12 +161,6 @@ class Target(BaseModel):
         if not _TARGET_ID.fullmatch(target_id) or target_id.lower() in _APP_ROUTES:
             raise ValueError(f"target id {target_id!r} must be letters, digits, '-' or '_', and not an app route")
         return target_id
-
-    @model_validator(mode="after")
-    def _is_pathogen(self) -> "Target":
-        if any(page.panels for page in self.pages) and self.id not in PATHOGENS:
-            raise ValueError(f"target id {self.id!r} has panels but is not in the pathogen registry {sorted(PATHOGENS)}")
-        return self
 
     @computed_field
     @property
@@ -435,6 +430,11 @@ class Config(BaseModel):
                     # Explicit, or implied by the indicator (wastewater cov is always SARS-CoV-2).
                     implied = profiles[panel.query.feed].indicator_implies.get(panel.query.indicator, {})
                     pathogen = panel.query.dimensions.get("pathogen") or implied.get("pathogen") or None
+                    specific = pathogen is not None or panel.query.indicator in profiles[panel.query.feed].pathogen_specific
+                    if target.id not in PATHOGENS and specific:
+                        raise ValueError(f"panel {panel.id!r} on page {page.id!r} shows a pathogen's series under target "
+                                         f"{target.id!r}, which isn't in the pathogen registry {sorted(PATHOGENS)}: "
+                                         f"a tab that isn't a pathogen shows only syndromic series")
                     if pathogen is not None and pathogen != target.id:
                         raise ValueError(f"panel {panel.id!r} on page {page.id!r} queries pathogen {pathogen!r} "
                                          f"but sits under target {target.id!r}")
@@ -570,6 +570,8 @@ class Config(BaseModel):
         # several pathogens.
         out["name"]["pathogen"] = (specific and not implied and panel.series_by != "pathogen"
                                    and not any(d.startswith("pathogen") for d in out["name"]["dimensions"]))
+        if profile.site_dimension and panel.series_by is None:
+            out["site_by"] = profile.site_dimension   # one line (and summary row) per site where a location has several
         return out
 
     def bootstrap_config(self) -> dict:

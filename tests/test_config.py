@@ -345,9 +345,26 @@ def test_label_keys_cannot_be_overridden(build):
         build()
 
 
-def test_a_target_with_panels_is_a_pathogen_key():
+def _tab(target_id, query):
+    return Config(schema_version="1", site=SiteConfig(title="T"), data=_FEEDS,
+                  targets=[Target(id=target_id, pages=[Page(id="clinical", panels=[Panel(id="p", query=query)])])])
+
+
+def test_a_tab_that_is_not_a_pathogen_shows_syndromic_series():
+    # ILI and SARI rates count illness of any cause, so they need a tab of their own rather than a pathogen's.
+    target = _tab("syndromic", {"feed": "clinical", "indicator": "ILIconsultationrate",
+                                "dimensions": {"survtype": "primary care syndromic", "age": "total"}}).targets[0]
+    assert page_path(target.id, "clinical") == "/syndromic/clinical"
+
+
+@pytest.mark.parametrize("query", [
+    {"feed": "clinical", "indicator": "deaths"},                                               # reported per pathogen
+    {"feed": "clinical", "indicator": "positivity", "dimensions": {"pathogen": "Influenza"}},  # names one
+    {"feed": "wastewater", "indicator": "cov", "dimensions": {"aggregation": "floMean"}},     # implies one
+])
+def test_a_tab_that_is_not_a_pathogen_cant_show_a_pathogen_s_series(query):
     with pytest.raises(ValidationError, match="pathogen registry"):
-        Target(id="covid", pages=[Page(id="clinical", panels=[Panel(id="deaths", query={"feed": "clinical", "indicator": "deaths"})])])
+        _tab("covid", query)
 
 
 def test_a_target_with_no_panels_yet_takes_any_url_safe_id():

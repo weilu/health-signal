@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { endLabelsFit, dotRadius, isolated, toChartModel } from './series.js'
+import { bandLabelFits, endLabelsFit, dotRadius, isolated, toChartModel } from './series.js'
 
 const row = (period, value, dims = {}, unit = 'percent', location = 'Greece') => ({ location, period, value, unit, dimensions: dims })
 
@@ -87,6 +87,14 @@ describe('endLabelsFit', () => {
     expect(endLabelsFit([], 14)).toBe(true)
     expect(endLabelsFit([50], 14)).toBe(true)
   })
+})
+
+describe('bandLabelFits', () => {
+  it('fits a name with room inside its band', () => expect(bandLabelFits(200, 40, 30, 6, 14)).toBe(true))
+  // The current season at an all-history view: a few weeks wide, as tall as any other.
+  it('rejects a name wider than its band', () => expect(bandLabelFits(25, 40, 30, 6, 14)).toBe(false))
+  it('rejects a name taller than its band', () => expect(bandLabelFits(200, 10, 30, 6, 14)).toBe(false))
+  it('fits a name exactly as wide as the band less its insets', () => expect(bandLabelFits(42, 14, 30, 6, 14)).toBe(true))
 })
 
 describe('dotRadius', () => {

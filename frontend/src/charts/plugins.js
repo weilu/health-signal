@@ -1,4 +1,4 @@
-import { endLabelsFit } from '../series.js'
+import { bandLabelFits, endLabelsFit } from '../series.js'
 
 // Behind the line: the method's level bands within each span's weeks, clipped to the axis so a high
 // threshold can't rescale it.
@@ -29,11 +29,12 @@ export const thresholdBands = {
         ctx.stroke()
         ctx.setLineDash([])
       }
-      if (bottom - top >= 14) {
+      ctx.font = opts.font
+      const label = opts.labelFor(b.level)
+      if (bandLabelFits(width, bottom - top, ctx.measureText(label).width, 6, 14)) {
         ctx.fillStyle = opts.labelColour
-        ctx.font = opts.font
         ctx.textBaseline = 'middle'
-        ctx.fillText(opts.labelFor(b.level), left + 6, (top + bottom) / 2)
+        ctx.fillText(label, left + 6, (top + bottom) / 2)
       }
     }
     ctx.restore()
